@@ -536,7 +536,7 @@ export default function App() {
       />
 
       {/* Main Content Area */}
-      <main className={`flex-1 min-h-0 flex flex-col ${activeTab === 'tutor' ? 'py-3 sm:py-5 px-2.5 sm:px-6 pb-24 sm:pb-10 space-y-4' : 'py-4 sm:py-6 px-3 sm:px-6 pb-24 sm:pb-10 space-y-4'} max-w-7xl mx-auto w-full overflow-x-hidden box-border`}>
+      <main className={`flex-1 flex flex-col ${activeTab === 'tutor' ? 'py-3 sm:py-5 px-2.5 sm:px-6 pb-24 sm:pb-10 space-y-4' : 'py-4 sm:py-6 px-3 sm:px-6 pb-24 sm:pb-10 space-y-4'} max-w-7xl mx-auto w-full overflow-x-clip box-border`}>
         {/* Dynamic AI Math Tip of the Day - Only show on other tabs so chat has maximum vertical space */}
         {activeTab !== 'tutor' && <AIDailyTip soundEnabled={soundEnabled} />}
 

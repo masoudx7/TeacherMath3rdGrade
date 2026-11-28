@@ -146,7 +146,7 @@ export const ParentalConsentModal: React.FC<ParentalConsentModalProps> = ({
 
   return (
     <div 
-      className={`fixed inset-0 flex items-center justify-center p-3 sm:p-5 dir-rtl overflow-y-auto ${
+      className={`fixed inset-0 flex items-center justify-center p-3 sm:p-5 dir-rtl ${
         isMandatoryGate 
           ? 'z-[100] bg-slate-950/85 backdrop-blur-md' 
           : 'z-50 bg-slate-900/60 backdrop-blur-xs'
@@ -154,7 +154,7 @@ export const ParentalConsentModal: React.FC<ParentalConsentModalProps> = ({
       role="dialog"
       aria-modal="true"
     >
-      <div className="clay-card w-full max-w-2xl max-h-[92vh] overflow-y-auto p-5 sm:p-7 shadow-2xl relative my-auto">
+      <div className="clay-card w-full max-w-2xl max-h-[90dvh] overflow-y-auto touch-pan-y p-5 sm:p-7 shadow-2xl relative">
         {/* دکمه بستن فقط در حالت غیراجباری فعال است */}
         {!isMandatoryGate && onClose && (
           <button

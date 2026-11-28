@@ -395,7 +395,7 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
   }, [externalPrompt]);
 
   return (
-    <div className="clay-card flex flex-col h-[540px] sm:h-[600px] min-h-0 max-w-4xl w-full mx-auto overflow-hidden dir-rtl">
+    <div className="clay-card flex flex-col h-[460px] sm:h-[600px] min-h-0 max-w-4xl w-full mx-auto overflow-hidden dir-rtl">
       {/* Warm Soft Chat Toolbar */}
       <div className="px-3.5 sm:px-5 py-3 border-b border-amber-100/80 bg-[#FFFDF7] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -530,7 +530,7 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
       {/* Soft Recessed Chat Messages Viewport */}
       <div
         ref={messagesContainerRef}
-        className="flex-1 overflow-y-auto px-3.5 sm:px-6 py-4 sm:py-5 space-y-4 bg-[#FAF4E8]/65 shadow-[inset_0_3px_10px_rgba(120,82,40,0.05)] overscroll-contain font-sans"
+        className="flex-1 overflow-y-auto px-3.5 sm:px-6 py-4 sm:py-5 space-y-4 bg-[#FAF4E8]/65 shadow-[inset_0_3px_10px_rgba(120,82,40,0.05)] font-sans"
       >
         {messages.map((msg, index) => {
           const prevUserMsg = messages

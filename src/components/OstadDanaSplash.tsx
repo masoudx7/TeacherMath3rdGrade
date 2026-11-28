@@ -30,7 +30,7 @@ export const OstadDanaSplash: React.FC<OstadDanaSplashProps> = ({
 
   return (
     <div
-      className={`min-h-[100dvh] w-full bg-[#FBF6EC] text-[#26354D] flex flex-col items-center justify-between px-5 py-8 sm:py-12 relative overflow-hidden select-none dir-rtl transition-all duration-200 ease-out ${
+      className={`min-h-[100dvh] w-full bg-[#FBF6EC] text-[#26354D] flex flex-col items-center justify-between px-5 py-8 sm:py-12 relative overflow-x-clip overflow-y-auto select-none dir-rtl transition-all duration-200 ease-out ${
         isLeaving ? 'opacity-0 scale-[1.03]' : 'opacity-100 scale-100'
       }`}
     >
