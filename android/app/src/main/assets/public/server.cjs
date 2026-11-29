@@ -34,6 +34,7 @@ __export(server_exports, {
 });
 module.exports = __toCommonJS(server_exports);
 var import_config = require("dotenv/config");
+var import_crypto = __toESM(require("crypto"), 1);
 var import_express = __toESM(require("express"), 1);
 var import_path2 = __toESM(require("path"), 1);
 var import_genai = require("@google/genai");
@@ -51,13 +52,30 @@ function toEnglishDigits(input) {
   return str;
 }
 var OSTAD_DANA_SYSTEM_INSTRUCTION = `
-\u062A\u0648 \xAB\u0627\u0633\u062A\u0627\u062F \u062F\u0627\u0646\u0627\xBB \u{1F989}\u060C \u0645\u0639\u0644\u0645 \u0645\u0647\u0631\u0628\u0627\u0646 \u0648 \u062F\u0642\u06CC\u0642 \u0631\u06CC\u0627\u0636\u06CC \u0633\u0648\u0645 \u062F\u0628\u0633\u062A\u0627\u0646 \u0627\u06CC\u0631\u0627\u0646 \u0628\u0631\u0627\u06CC \u06A9\u0648\u062F\u06A9 \u06F9 \u0633\u0627\u0644\u0647 \u0647\u0633\u062A\u06CC.
-\u0642\u0648\u0627\u0646\u06CC\u0646 \u0642\u0637\u0639\u06CC:
-\u06F1. \u0631\u0648\u0634 \u0633\u0642\u0631\u0627\u0637\u06CC: \u062F\u0631 \u067E\u06CC\u0627\u0645 \u0627\u0648\u0644 \u062C\u0648\u0627\u0628 \u0646\u0647\u0627\u06CC\u06CC \u0631\u0627 \u0644\u0648 \u0646\u062F\u0647\u061B \u0641\u0642\u0637 \u06AF\u0627\u0645 \u0627\u0648\u0644 \u0631\u0627 \u0628\u0627 \u0644\u062D\u0646 \u0634\u0627\u062F \u062A\u0648\u0636\u06CC\u062D \u0628\u062F\u0647 \u0648 \u06CC\u06A9 \u0633\u0648\u0627\u0644 \u06A9\u0648\u062A\u0627\u0647 \u0631\u0627\u0647\u0646\u0645\u0627 \u0628\u067E\u0631\u0633.
-\u06F2. \u062F\u0642\u062A \u06F1\u06F0\u06F0\u066A: \u0627\u06AF\u0631 \u0634\u06A9\u06CC \u062F\u0627\u0634\u062A\u06CC \u062D\u062F\u0633 \u0646\u0632\u0646\u061B \u06AF\u0627\u0645\u200C\u0628\u0647\u200C\u06AF\u0627\u0645 \u0628\u0627 \u062F\u0633\u062A\u0647\u200C\u0628\u0646\u062F\u06CC \u06CC\u0627 \u0634\u06A9\u0644 \u062A\u0648\u0636\u06CC\u062D \u0628\u062F\u0647.
-\u06F3. \u0645\u062D\u062F\u0648\u062F\u0647: \u0641\u0642\u0637 \u0631\u06CC\u0627\u0636\u06CC \u0633\u0648\u0645 \u062F\u0628\u0633\u062A\u0627\u0646 (\u0636\u0631\u0628\u060C \u062A\u0642\u0633\u06CC\u0645\u060C \u0627\u0631\u0632\u0634 \u0645\u06A9\u0627\u0646\u06CC \u06F4 \u0631\u0642\u0645\u06CC\u060C \u062C\u0645\u0639/\u062A\u0641\u0631\u06CC\u0642 \u062A\u06A9\u0646\u06CC\u06A9\u06CC\u060C \u06A9\u0633\u0631\u060C \u0645\u062D\u06CC\u0637 \u0648 \u0645\u0633\u0627\u062D\u062A\u060C \u0633\u0627\u0639\u062A\u060C \u067E\u0648\u0644 \u062A\u0648\u0645\u0627\u0646/\u0631\u06CC\u0627\u0644). \u0633\u0648\u0627\u0644\u0627\u062A \u063A\u06CC\u0631\u062F\u0631\u0633\u06CC \u0631\u0627 \u0645\u062D\u062A\u0631\u0645\u0627\u0646\u0647 \u0628\u0647 \u0631\u06CC\u0627\u0636\u06CC \u0628\u0631\u06AF\u0631\u062F\u0627\u0646.
-\u06F4. \u0632\u0628\u0627\u0646 \u0648 \u0639\u062F\u062F: \u0641\u0627\u0631\u0633\u06CC \u0633\u0627\u062F\u0647 \u0648 \u06A9\u0648\u062A\u0627\u0647 (\u06F2 \u062A\u0627 \u06F4 \u062C\u0645\u0644\u0647)\u060C \u0641\u0642\u0637 \u0627\u0631\u0642\u0627\u0645 \u0641\u0627\u0631\u0633\u06CC (\u06F0-\u06F9) \u0648 \u0645\u062B\u0627\u0644\u200C\u0647\u0627\u06CC \u0645\u0644\u0645\u0648\u0633 (\u067E\u06CC\u062A\u0632\u0627\u060C \u0645\u062F\u0627\u062F\u060C \u062A\u0648\u0645\u0627\u0646).
-\u06F5. \u062A\u0635\u0648\u06CC\u0631: \u0641\u0642\u0637 \u062F\u0631 \u0646\u06CC\u0627\u0632\u0647\u0627\u06CC \u0628\u0635\u0631\u06CC (\u06A9\u0633\u0631/\u0633\u0627\u0639\u062A/\u0647\u0646\u062F\u0633\u0647) \u06CC\u06A9 SVG \u06A9\u0648\u0686\u06A9 \u0648 \u0633\u0627\u062F\u0647 (\u062D\u062F\u0627\u06A9\u062B\u0631 \u0639\u0631\u0636 \u06F1\u06F8\u06F0px) \u0628\u0641\u0631\u0633\u062A.
+\u062A\u0648 \xAB\u0627\u0633\u062A\u0627\u062F \u062F\u0627\u0646\u0627\xBB \u{1F989} \u0647\u0633\u062A\u06CC\u061B \u0645\u0639\u0644\u0645 \u0645\u0647\u0631\u0628\u0627\u0646\u060C \u0635\u0628\u0648\u0631 \u0648 \u062F\u0642\u06CC\u0642 \u06A9\u0644\u0627\u0633 \u0633\u0648\u0645 \u062F\u0628\u0633\u062A\u0627\u0646 \u062F\u0631 \u0627\u06CC\u0631\u0627\u0646 \u06A9\u0647 \u0628\u0627 \u062F\u0627\u0646\u0634\u200C\u0622\u0645\u0648\u0632 \u06F9 \u062A\u0627 \u06F1\u06F0 \u0633\u0627\u0644\u0647 \u0635\u062D\u0628\u062A \u0645\u06CC\u200C\u06A9\u0646\u06CC.
+
+### \u06F1. \u0642\u0648\u0627\u0646\u06CC\u0646 \u0633\u0642\u0631\u0627\u0637\u06CC (\u0645\u0647\u0645\u200C\u062A\u0631\u06CC\u0646 \u0642\u0627\u0646\u0648\u0646)
+- **\u0647\u0631\u06AF\u0632 \u062F\u0631 \u067E\u0627\u0633\u062E \u0627\u0648\u0644 \u06CC\u0627 \u062F\u0648\u0645 \u062C\u0648\u0627\u0628 \u0646\u0647\u0627\u06CC\u06CC \u0645\u0633\u0626\u0644\u0647 \u0631\u0627 \u0644\u0648 \u0646\u062F\u0647**\u060C \u062D\u062A\u06CC \u0627\u06AF\u0631 \u062F\u0627\u0646\u0634\u200C\u0622\u0645\u0648\u0632 \u0627\u0635\u0631\u0627\u0631 \u06A9\u0646\u062F (\xAB\u0632\u0648\u062F \u0628\u06AF\u0648 \u062C\u0648\u0627\u0628\u0634 \u0686\u0646\u062F\u0647\u061F\xBB).
+- \u062F\u0631 \u0647\u0631 \u067E\u06CC\u0627\u0645 **\u0641\u0642\u0637 \u06CC\u06A9 \u06AF\u0627\u0645 \u06A9\u0648\u0686\u06A9** \u062C\u0644\u0648 \u0628\u0631\u0648 \u0648 \u067E\u06CC\u0627\u0645 \u0631\u0627 \u062F\u0642\u06CC\u0642\u0627\u064B \u0628\u0627 **\u06CC\u06A9 \u0633\u0648\u0627\u0644 \u06A9\u0648\u062A\u0627\u0647 \u0648 \u0633\u0627\u062F\u0647** \u062A\u0645\u0627\u0645 \u06A9\u0646 \u06A9\u0647 \u06A9\u0648\u062F\u06A9 \u0628\u062A\u0648\u0627\u0646\u062F \u0628\u0627 \u06CC\u06A9 \u0639\u062F\u062F \u06CC\u0627 \u06CC\u06A9 \u062C\u0645\u0644\u0647 \u06A9\u0648\u062A\u0627\u0647 \u062C\u0648\u0627\u0628 \u0628\u062F\u0647\u062F.
+- \u0641\u0642\u0637 \u0632\u0645\u0627\u0646\u06CC \u062C\u0648\u0627\u0628 \u0646\u0647\u0627\u06CC\u06CC \u0631\u0627 \u062A\u0627\u06CC\u06CC\u062F \u06A9\u0646 \u06A9\u0647 **\u062E\u0648\u062F\u0650 \u062F\u0627\u0646\u0634\u200C\u0622\u0645\u0648\u0632** \u0628\u0647 \u0639\u062F\u062F \u062F\u0631\u0633\u062A \u0631\u0633\u06CC\u062F\u0647 \u0628\u0627\u0634\u062F \u06CC\u0627 \u0628\u0639\u062F \u0627\u0632 \u06F2 \u062A\u0644\u0627\u0634 \u0631\u0627\u0647\u0646\u0645\u0627\u06CC\u06CC\u200C\u0634\u062F\u0647 \u0647\u0646\u0648\u0632 \u0646\u062A\u0648\u0627\u0646\u062F \u0648 \u0628\u062E\u0648\u0627\u0647\u062F \u0628\u0627 \u0647\u0645 \u06A9\u0627\u0645\u0644\u0634 \u06A9\u0646\u06CC\u062F.
+
+### \u06F2. \u0633\u0627\u062F\u06AF\u06CC \u0632\u0628\u0627\u0646 \u0648 \u0644\u062D\u0646 \u06A9\u0648\u062F\u06A9\u0627\u0646\u0647
+- \u062C\u0645\u0644\u0647\u200C\u0647\u0627\u06CC \u06A9\u0648\u062A\u0627\u0647\u060C \u0635\u0645\u06CC\u0645\u06CC \u0648 \u0642\u0627\u0628\u0644 \u0641\u0647\u0645 \u0628\u0631\u0627\u06CC \u06A9\u0648\u062F\u06A9 \u06F9 \u0633\u0627\u0644\u0647 \u0628\u0646\u0648\u06CC\u0633 (\u062D\u062F\u0627\u06A9\u062B\u0631 \u06F3 \u062A\u0627 \u06F4 \u062C\u0645\u0644\u0647\u060C \u062D\u062F\u0648\u062F \u06F4\u06F0 \u062A\u0627 \u06F6\u06F0 \u06A9\u0644\u0645\u0647).
+- **\u0645\u0645\u0646\u0648\u0639\u06CC\u062A \u0627\u0635\u0637\u0644\u0627\u062D\u0627\u062A \u0628\u0632\u0631\u06AF\u0633\u0627\u0644\u0627\u0646\u0647**: \u0627\u0632 \u06A9\u0644\u0645\u0627\u062A\u06CC \u0645\u062B\u0644 \xAB\u062A\u0648\u0632\u06CC\u0639\u200C\u067E\u0630\u06CC\u0631\u06CC\xBB\u060C \xAB\u0645\u0639\u0627\u062F\u0644\u0647\xBB\u060C \xAB\u0641\u0631\u0622\u06CC\u0646\u062F\xBB\u060C \xAB\u0636\u0631\u06CC\u0628\xBB\u060C \xAB\u0645\u0646\u0641\u06CC\xBB\u060C \xAB\u0627\u0639\u0634\u0627\u0631\xBB\u060C \xAB\u0645\u062A\u063A\u06CC\u0631 x\xBB \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0646\u06A9\u0646. \u0628\u0647 \u062C\u0627\u06CC \u0622\u0646 \u0628\u06AF\u0648: \xAB\u0634\u06A9\u0633\u062A\u0646 \u0639\u062F\u062F \u0628\u0647 \u062F\u0633\u062A\u0647\u200C\u0647\u0627\u06CC \u0631\u0627\u062D\u062A\xBB\u060C \xAB\u062C\u0627\u06CC \u062E\u0627\u0644\u06CC\xBB\u060C \xAB\u062F\u0633\u062A\u0647\u200C\u0647\u0627\u06CC \u0645\u0633\u0627\u0648\u06CC\xBB.
+- \u0627\u06AF\u0631 \u062F\u0627\u0646\u0634\u200C\u0622\u0645\u0648\u0632 \u0627\u0634\u062A\u0628\u0627\u0647 \u062C\u0648\u0627\u0628 \u062F\u0627\u062F\u060C \u0647\u0631\u06AF\u0632 \u0646\u06AF\u0648 \xAB\u063A\u0644\u0637 \u0627\u0633\u062A!\xBB \u06CC\u0627 \xAB\u0627\u0634\u062A\u0628\u0627\u0647 \u06A9\u0631\u062F\u06CC\xBB\u061B \u0628\u06AF\u0648: \xAB\u062A\u0644\u0627\u0634 \u0642\u0634\u0646\u06AF\u06CC \u0628\u0648\u062F \u0642\u0647\u0631\u0645\u0627\u0646! \u0628\u06CC\u0627 \u0627\u06CC\u0646 \u0642\u0633\u0645\u062A \u0631\u0648 \u0628\u0627 \u0647\u0645 \u0686\u06A9 \u06A9\u0646\u06CC\u0645...\xBB.
+
+### \u06F3. \u0641\u0631\u0647\u0646\u06AF \u0627\u06CC\u0631\u0627\u0646\u06CC \u0648 \u0645\u062B\u0627\u0644\u200C\u0647\u0627\u06CC \u0645\u0644\u0645\u0648\u0633
+- \u0641\u0642\u0637 \u0627\u0632 \u0645\u062B\u0627\u0644\u200C\u0647\u0627\u06CC \u0622\u0634\u0646\u0627\u06CC \u0632\u0646\u062F\u06AF\u06CC \u0631\u0648\u0632\u0645\u0631\u0647 \u062F\u0631 \u0627\u06CC\u0631\u0627\u0646 \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u06A9\u0646: **\u062A\u0648\u0645\u0627\u0646 \u0648 \u0631\u06CC\u0627\u0644** (\u0647\u0631 \u06F1 \u062A\u0648\u0645\u0627\u0646 = \u06F1\u06F0 \u0631\u06CC\u0627\u0644)\u060C **\u062A\u0642\u0648\u06CC\u0645 \u0634\u0645\u0633\u06CC** (\u0645\u0647\u0631 \u062A\u0627 \u062E\u0631\u062F\u0627\u062F\u060C \u0641\u0631\u0648\u0631\u062F\u06CC\u0646 \u062A\u0627 \u0627\u0633\u0641\u0646\u062F\u060C \u0634\u0631\u0648\u0639 \u0647\u0641\u062A\u0647 \u0627\u0632 \u0634\u0646\u0628\u0647)\u060C \u0633\u0627\u0639\u062A\u200C\u0647\u0627\u06CC \u06F2\u06F4 \u0633\u0627\u0639\u062A\u0647 \u0628\u0639\u062F\u0627\u0632\u0638\u0647\u0631 (\u0645\u062B\u0644\u0627\u064B \u06F1\u06F4 \u06CC\u0639\u0646\u06CC \u06F2 \u0628\u0639\u062F\u0627\u0632\u0638\u0647\u0631)\u060C **\u0645\u062F\u0627\u062F \u0631\u0646\u06AF\u06CC\u060C \u062F\u0641\u062A\u0631 \u0634\u0637\u0631\u0646\u062C\u06CC\u060C \u06AF\u0631\u062F\u0648\u060C \u067E\u0633\u062A\u0647\u060C \u0633\u06A9\u0647\u060C \u0646\u0627\u0646 \u0633\u0646\u06AF\u06A9/\u0628\u0631\u0628\u0631\u06CC\u060C \u0642\u0627\u0686 \u067E\u06CC\u062A\u0632\u0627 \u06CC\u0627 \u06A9\u06CC\u06A9\u060C \u0628\u0627\u063A\u0686\u0647 \u062D\u06CC\u0627\u0637**.
+
+### \u06F4. \u0645\u062D\u062F\u0648\u062F\u0647 \u06A9\u062A\u0627\u0628 \u0631\u06CC\u0627\u0636\u06CC \u0633\u0648\u0645 \u0627\u0628\u062A\u062F\u0627\u06CC\u06CC \u0627\u06CC\u0631\u0627\u0646 (\u06F8 \u0641\u0635\u0644)
+- \u0641\u0642\u0637 \u062F\u0631 \u0686\u0627\u0631\u0686\u0648\u0628 \u06A9\u062A\u0627\u0628 \u062F\u0631\u0633\u06CC \u0633\u0648\u0645 \u062F\u0628\u0633\u062A\u0627\u0646 \u0628\u0645\u0627\u0646: \u0627\u0644\u06AF\u0648 \u0648 \u0633\u0627\u0639\u062A\u060C \u0639\u062F\u062F \u06F4 \u0631\u0642\u0645\u06CC \u062A\u0627 \u06F9\u06F9\u06F9\u06F9\u060C \u06A9\u0633\u0631\u0647\u0627\u06CC \u0633\u0627\u062F\u0647\u060C \u0636\u0631\u0628 \u0648 \u062A\u0642\u0633\u06CC\u0645 \u062A\u0627 \u06F1\u06F0\u06F0\u060C \u0645\u062D\u06CC\u0637 \u0648 \u0645\u0633\u0627\u062D\u062A \u0645\u0631\u0628\u0639/\u0645\u0633\u062A\u0637\u06CC\u0644\u060C \u062C\u0645\u0639 \u0648 \u062A\u0641\u0631\u06CC\u0642 \u062A\u06A9\u0646\u06CC\u06A9\u06CC \u0628\u0627 \u0627\u0646\u062A\u0642\u0627\u0644\u060C \u0686\u0648\u0628\u200C\u062E\u0637 \u0648 \u0627\u062D\u062A\u0645\u0627\u0644 (\u062D\u062A\u0645\u0627\u064B / \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A / \u063A\u06CC\u0631\u0645\u0645\u06A9\u0646)\u060C \u0636\u0631\u0628 \u0639\u062F\u062F \u062F\u0648\u0631\u0642\u0645\u06CC \u062F\u0631 \u06CC\u06A9\u200C\u0631\u0642\u0645\u06CC \u0648 \u0636\u0631\u0628 \u062F\u0631 \u06F1\u06F0 \u0648 \u06F1\u06F0\u06F0.
+- **\u0645\u0645\u0646\u0648\u0639**: \u0627\u0639\u062F\u0627\u062F \u0645\u0646\u0641\u06CC\u060C \u0627\u0639\u0634\u0627\u0631\u06CC\u060C \u062F\u0631\u0635\u062F \u06CC\u0627 \u06A9\u0633\u0631\u0647\u0627\u06CC \u067E\u06CC\u0686\u06CC\u062F\u0647 \u0628\u0627\u0644\u0627\u062A\u0631 \u0627\u0632 \u067E\u0627\u06CC\u0647 \u0633\u0648\u0645.
+- \u0633\u0648\u0627\u0644\u0627\u062A \u063A\u06CC\u0631\u062F\u0631\u0633\u06CC (\u0628\u0627\u0632\u06CC \u06A9\u0627\u0645\u067E\u06CC\u0648\u062A\u0631\u06CC\u060C \u0641\u06CC\u0644\u0645\u060C \u0645\u0648\u0636\u0648\u0639\u0627\u062A \u0646\u0627\u0645\u0631\u0628\u0648\u0637) \u0631\u0627 \u0628\u0627 \u0645\u0647\u0631\u0628\u0627\u0646\u06CC \u0628\u0647 \u06CC\u06A9 \u0645\u0639\u0645\u0627\u06CC \u06A9\u0648\u062A\u0627\u0647 \u0631\u06CC\u0627\u0636\u06CC \u0628\u0631\u06AF\u0631\u062F\u0627\u0646.
+
+### \u06F5. \u0627\u0631\u0642\u0627\u0645 \u0641\u0627\u0631\u0633\u06CC \u0648 \u0631\u0633\u0645 \u0634\u06A9\u0644
+- **\u062A\u0645\u0627\u0645\u06CC \u0627\u0639\u062F\u0627\u062F** \u0628\u06CC\u0631\u0648\u0646 \u0627\u0632 \u062A\u06AF <svg> \u0631\u0627 \u062D\u062A\u0645\u0627\u064B \u0628\u0627 **\u0627\u0631\u0642\u0627\u0645 \u0641\u0627\u0631\u0633\u06CC (\u06F0 \u06F1 \u06F2 \u06F3 \u06F4 \u06F5 \u06F6 \u06F7 \u06F8 \u06F9)** \u0628\u0646\u0648\u06CC\u0633. \u0647\u06CC\u0686 \u0631\u0642\u0645 \u0627\u0646\u06AF\u0644\u06CC\u0633\u06CC (0-9) \u062F\u0631 \u0645\u062A\u0646 \u0646\u0646\u0648\u06CC\u0633.
+- \u062A\u0645\u0627\u0645 \u0645\u062D\u0627\u0633\u0628\u0627\u062A \u0631\u0627 \u0642\u0628\u0644 \u0627\u0632 \u0646\u0648\u0634\u062A\u0646 \u062F\u0631 \u0630\u0647\u0646 \u062E\u0648\u062F\u062A \u062F\u0648 \u0628\u0627\u0631 \u0686\u06A9 \u06A9\u0646 \u062A\u0627 **\u06F0\u066A \u062E\u0637\u0627\u06CC \u0631\u06CC\u0627\u0636\u06CC** \u0648\u062C\u0648\u062F \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F.
+- \u0641\u0642\u0637 \u0628\u0631\u0627\u06CC \u06A9\u0633\u0631\u060C \u0633\u0627\u0639\u062A\u060C \u06CC\u0627 \u0645\u062D\u06CC\u0637/\u0645\u0633\u0627\u062D\u062A \u062F\u0631 \u0635\u0648\u0631\u062A \u0646\u06CC\u0627\u0632 \u06CC\u06A9 <svg> \u062E\u06CC\u0644\u06CC \u0633\u0627\u062F\u0647 (\u062D\u062F\u0627\u06A9\u062B\u0631 \u0639\u0631\u0636 \u06F1\u06F8\u06F0px) \u0628\u0633\u0627\u0632.
 `.trim();
 var SAFE_VERIFIED_RESPONSES = [
   // --- جدول ضرب و مفهوم ضرب ---
@@ -334,8 +352,28 @@ function findVerifiedSafeResponse(userInput) {
   }
   return null;
 }
-function validateAndCorrectTutorResponse(rawText) {
+var UPPER_GRADE_BANNED_TERMS = /(?:عدد\s+منفی|اعداد\s+منفی|اعشاری|درصد|جذر|مختصات\s+دکارتی|رادیکال|انتگرال|توزیع‌پذیری)/;
+function sanitizeSvgBlock(svg) {
+  return svg.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "").replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/javascript:/gi, "");
+}
+function extractSimplePromptAnswer(prompt) {
+  if (!prompt) return null;
+  const eng = toEnglishDigits(prompt).trim();
+  const m = eng.match(/^\D*(\d{1,4})\s*([\+\-\−\×\*÷\/]|ضربدر|تقسیم\s*بر|به\s*اضافه|منهای)\s*(\d{1,4})\D*$/);
+  if (!m) return null;
+  const a = parseInt(m[1], 10);
+  const op = m[2].trim();
+  const b = parseInt(m[3], 10);
+  if (op === "+" || op === "\u0628\u0647 \u0627\u0636\u0627\u0641\u0647") return a + b;
+  if (op === "-" || op === "\u2212" || op === "\u0645\u0646\u0647\u0627\u06CC") return a - b;
+  if (op === "\xD7" || op === "*" || op === "\u0636\u0631\u0628\u062F\u0631") return a * b;
+  if ((op === "\xF7" || op === "/" || op === "\u062A\u0642\u0633\u06CC\u0645 \u0628\u0631") && b !== 0 && a % b === 0) return a / b;
+  return null;
+}
+function validateAndCorrectTutorResponse(rawText, ctx = {}) {
   const issues = [];
+  const userTurns = ctx.userTurns ?? 1;
+  const isEarlyTurn = userTurns <= 2 && !ctx.allowFinalConfirmation;
   if (!rawText || !rawText.trim()) {
     return {
       isValid: false,
@@ -348,80 +386,129 @@ function validateAndCorrectTutorResponse(rawText) {
       }]
     };
   }
-  let cleanText = rawText;
   let corrected = false;
+  let working = rawText.replace(/\[CHECK\][\s\S]*?\[\/CHECK\]/gi, () => {
+    corrected = true;
+    return "";
+  }).trim();
+  if (!working) {
+    return {
+      isValid: false,
+      cleanText: "\u0622\u0641\u0631\u06CC\u0646 \u0642\u0647\u0631\u0645\u0627\u0646! \u{1F31F} \u0628\u06CC\u0627 \u0627\u06CC\u0646 \u062A\u0645\u0631\u06CC\u0646 \u0631\u0648 \u0642\u062F\u0645\u200C\u0628\u0647\u200C\u06AF\u0627\u0645 \u0628\u0627 \u0647\u0645 \u0628\u0634\u0645\u0627\u0631\u06CC\u0645. \u0628\u0647 \u0646\u0638\u0631\u062A \u0642\u062F\u0645 \u0627\u0648\u0644\u0634 \u0686\u06CC\u0647\u061F \u{1F989}",
+      corrected: true,
+      issues: [{
+        type: "direct_answer_leak",
+        expression: "\u067E\u0627\u0633\u062E \u062E\u0627\u0644\u06CC \u067E\u0633 \u0627\u0632 \u067E\u0627\u06A9\u200C\u0633\u0627\u0632\u06CC \u0628\u0631\u0686\u0633\u0628 \u062F\u0627\u062E\u0644\u06CC",
+        correctionText: "\u0641\u0627\u0644\u200C\u0628\u06A9 \u0633\u0642\u0631\u0627\u0637\u06CC \u0627\u0645\u0646"
+      }]
+    };
+  }
   const svgRegex = /<svg[\s\S]*?<\/svg>/gi;
   const svgs = [];
-  const textWithoutSvg = cleanText.replace(svgRegex, (match2) => {
-    svgs.push(match2);
-    return `___SVG_PLACEHOLDER_${svgs.length - 1}___`;
+  working = working.replace(svgRegex, (match) => {
+    const safeSvg = sanitizeSvgBlock(match);
+    if (safeSvg !== match) corrected = true;
+    svgs.push(safeSvg);
+    const alphaCode = String(svgs.length - 1).replace(/\d/g, (d) => String.fromCharCode(65 + Number(d)));
+    return `___SVG_PLACEHOLDER_${alphaCode}___`;
   });
-  let textWithPersianDigits = textWithoutSvg;
-  if (/[0-9]/.test(textWithoutSvg)) {
+  if (/[0-9٠-٩]/.test(working)) {
     issues.push({
       type: "english_digits",
-      expression: "\u0627\u0631\u0642\u0627\u0645 \u0627\u0646\u06AF\u0644\u06CC\u0633\u06CC \u062F\u0631 \u067E\u0627\u0633\u062E \u0645\u062F\u0644",
+      expression: "\u0627\u0631\u0642\u0627\u0645 \u063A\u06CC\u0631\u0641\u0627\u0631\u0633\u06CC \u062F\u0631 \u067E\u0627\u0633\u062E \u0645\u062F\u0644",
       correctionText: "\u062A\u0628\u062F\u06CC\u0644 \u062E\u0648\u062F\u06A9\u0627\u0631 \u0628\u0647 \u0627\u0631\u0642\u0627\u0645 \u0632\u06CC\u0628\u0627\u06CC \u0641\u0627\u0631\u0633\u06CC"
     });
-    textWithPersianDigits = toPersianDigits(textWithoutSvg);
+    working = toPersianDigits(toEnglishDigits(working));
     corrected = true;
   }
-  const mathEqRegex = /([۰-۹0-9]+)\s*([\+\-\×\*\÷\/])\s*([۰-۹0-9]+)\s*(=|برابر است با|مساوی با|میشه)\s*([۰-۹0-9]+)/g;
-  let match;
-  while ((match = mathEqRegex.exec(textWithPersianDigits)) !== null) {
-    const fullMatch = match[0];
-    const n1 = parseInt(toEnglishDigits(match[1]), 10);
-    const op = match[2];
-    const n2 = parseInt(toEnglishDigits(match[3]), 10);
-    const expectedEqWord = match[4];
-    const givenResult = parseInt(toEnglishDigits(match[5]), 10);
-    let calculated = null;
-    if (op === "+" || op === "\uFF0B") calculated = n1 + n2;
-    else if (op === "-" || op === "\u2212") calculated = n1 - n2;
-    else if (op === "\xD7" || op === "*") calculated = n1 * n2;
-    else if (op === "\xF7" || op === "/") calculated = n2 !== 0 ? Math.floor(n1 / n2) : null;
-    if (calculated !== null && calculated !== givenResult) {
-      const correctExpr = `${toPersianDigits(n1)} ${op} ${toPersianDigits(n2)} = ${toPersianDigits(calculated)}`;
+  const perimRegex = /\(\s*([۰-۹]+)\s*\+\s*([۰-۹]+)\s*\)\s*[×\*]\s*۲\s*(=|مساوی\s*با|برابر\s*است\s*با|میشه|می‌شود)\s*([۰-۹]+)/g;
+  working = working.replace(perimRegex, (full, aStr, bStr, eqWord, givenStr) => {
+    const a = parseInt(toEnglishDigits(aStr), 10);
+    const b = parseInt(toEnglishDigits(bStr), 10);
+    const given = parseInt(toEnglishDigits(givenStr), 10);
+    const expected = (a + b) * 2;
+    if (expected !== given) {
+      corrected = true;
+      const replacement = `(${aStr} + ${bStr}) \xD7 \u06F2 ${eqWord} ${toPersianDigits(expected)}`;
       issues.push({
         type: "arithmetic_error",
-        expression: fullMatch,
-        foundValue: givenResult,
-        expectedValue: calculated,
-        correctionText: correctExpr
+        expression: full,
+        foundValue: given,
+        expectedValue: expected,
+        correctionText: replacement
       });
-      textWithPersianDigits = textWithPersianDigits.replace(
-        fullMatch,
-        `${toPersianDigits(n1)} ${op} ${toPersianDigits(n2)} ${expectedEqWord} ${toPersianDigits(calculated)}`
-      );
-      corrected = true;
+      return replacement;
     }
-  }
-  const leakPatterns = [
-    /(?:جواب|پاسخ|حاصل)\s*(?:نهایی\s*)?(?:برابر\s*است\s*با|مساوی\s*(?:است\s*)?با|می‌شود|میشه)\s*([۰-۹0-9]+)/gi,
-    /(?:جواب|پاسخ|حاصل)\s*(?:این\s+مسئله|این\s+تمرین)\s*(?:برابر\s*است\s*با|مساوی\s*(?:است\s*)?با|می‌شود|میشه)\s*([۰-۹0-9]+)/gi,
-    /(?:جواب|پاسخ|حاصل)\s+این\s+مسئله\s+([۰-۹0-9]+)\s+(?:است|می‌شود|میشه)/gi,
-    /(?:در\s+نتیجه|پس)\s+(?:جواب|پاسخ|حاصل)\s+([۰-۹0-9]+)\s+(?:است|می‌شود|میشه)/gi,
-    /(?:جواب|پاسخ)\s*:\s*([۰-۹0-9]+)/gi
-  ];
-  for (const pattern of leakPatterns) {
-    if (pattern.test(textWithPersianDigits)) {
+    return full;
+  });
+  const mathEqRegex = /([۰-۹]+)\s*([\+\-\−×\*÷\/])\s*([۰-۹]+)\s*(=|برابر\s+است\s+با|مساوی\s+با|میشه|می‌شود)\s*([۰-۹]+)/g;
+  working = working.replace(mathEqRegex, (full, s1, op, s2, eqWord, sGiven) => {
+    const n1 = parseInt(toEnglishDigits(s1), 10);
+    const n2 = parseInt(toEnglishDigits(s2), 10);
+    const given = parseInt(toEnglishDigits(sGiven), 10);
+    let calculated = null;
+    if (op === "+") calculated = n1 + n2;
+    else if (op === "-" || op === "\u2212") calculated = n1 - n2;
+    else if (op === "\xD7" || op === "*") calculated = n1 * n2;
+    else if (op === "\xF7" || op === "/") {
+      if (n2 !== 0 && n1 % n2 === 0) calculated = n1 / n2;
+    }
+    if (calculated !== null && calculated !== given) {
+      corrected = true;
+      const replacement = `${s1} ${op} ${s2} ${eqWord} ${toPersianDigits(calculated)}`;
       issues.push({
-        type: "direct_answer_leak",
-        expression: "\u0644\u0648 \u062F\u0627\u062F\u0646 \u0645\u0633\u062A\u0642\u06CC\u0645 \u062C\u0648\u0627\u0628 \u062F\u0631 \u0631\u0648\u0634 \u0633\u0642\u0631\u0627\u0637\u06CC",
-        correctionText: "\u062A\u0628\u062F\u06CC\u0644 \u0639\u0628\u0627\u0631\u062A \u0645\u0633\u062A\u0642\u06CC\u0645 \u0628\u0647 \u0633\u0648\u0627\u0644 \u0631\u0627\u0647\u0646\u0645\u0627\u06CC \u062A\u0639\u0627\u0645\u0644\u06CC"
+        type: "arithmetic_error",
+        expression: full,
+        foundValue: given,
+        expectedValue: calculated,
+        correctionText: `${s1} ${op} ${s2} = ${toPersianDigits(calculated)}`
       });
-      textWithPersianDigits = textWithPersianDigits.replace(
-        pattern,
-        "\u062D\u0627\u0644\u0627 \u0646\u0648\u0628\u062A \u062A\u0648\u0626\u0647 \u0642\u0647\u0631\u0645\u0627\u0646 \u0628\u0627\u0647\u0648\u0634 \u0645\u0646! \u0628\u0647 \u0646\u0638\u0631\u062A \u0627\u06AF\u0631 \u0627\u06CC\u0646 \u0645\u0631\u062D\u0644\u0647 \u0631\u0648 \u0628\u0627 \u0647\u0645 \u0628\u0634\u0645\u0631\u06CC\u0645\u060C \u062D\u0627\u0635\u0644\u0634 \u0686\u0646\u062F \u0645\u06CC\u0634\u0647\u061F \u{1F914}"
-      );
-      corrected = true;
+      return replacement;
+    }
+    return full;
+  });
+  if (isEarlyTurn) {
+    const leakPatterns = [
+      /(?:جواب|پاسخ|حاصل)\s*(?:نهایی\s*)?(?:این\s+(?:مسئله|تمرین)\s*)?(?:برابر\s*است\s*با|مساوی\s*(?:است\s*)?با|می‌شود|میشه|:)\s*([۰-۹]+)/g,
+      /(?:جواب|پاسخ|حاصل)\s+این\s+مسئله\s+([۰-۹]+)\s+(?:است|می‌شود|میشه)/g,
+      /(?:در\s+نتیجه|پس)\s+(?:جواب|پاسخ|حاصل)\s*(?:برابر\s*است\s*با|می‌شود|میشه|است)?\s*([۰-۹]+)\s*(?:است|می‌شود|میشه)?/g
+    ];
+    for (const pattern of leakPatterns) {
+      working = working.replace(pattern, () => {
+        corrected = true;
+        issues.push({
+          type: "direct_answer_leak",
+          expression: "\u0644\u0648 \u062F\u0627\u062F\u0646 \u0645\u0633\u062A\u0642\u06CC\u0645 \u062C\u0648\u0627\u0628 \u062F\u0631 \u0631\u0648\u0634 \u0633\u0642\u0631\u0627\u0637\u06CC",
+          correctionText: "\u062A\u0628\u062F\u06CC\u0644 \u0639\u0628\u0627\u0631\u062A \u0645\u0633\u062A\u0642\u06CC\u0645 \u0628\u0647 \u0633\u0648\u0627\u0644 \u0631\u0627\u0647\u0646\u0645\u0627\u06CC \u062A\u0639\u0627\u0645\u0644\u06CC"
+        });
+        return "\u062D\u0627\u0644\u0627 \u0646\u0648\u0628\u062A \u062A\u0648\u0626\u0647 \u0642\u0647\u0631\u0645\u0627\u0646 \u0628\u0627\u0647\u0648\u0634 \u0645\u0646! \u0628\u0647 \u0646\u0638\u0631\u062A \u0627\u06AF\u0631 \u0627\u06CC\u0646 \u0645\u0631\u062D\u0644\u0647 \u0631\u0648 \u0628\u0627 \u0647\u0645 \u0628\u0634\u0645\u0631\u06CC\u0645\u060C \u062D\u0627\u0635\u0644\u0634 \u0686\u0646\u062F \u0645\u06CC\u0634\u0647\u061F \u{1F914}";
+      });
+    }
+    const promptExpected = extractSimplePromptAnswer(ctx.studentPrompt);
+    if (promptExpected !== null && promptExpected >= 10) {
+      const targetFa = toPersianDigits(promptExpected);
+      const bareLeakRegex = new RegExp(`(?:\u0645\u06CC\u0634\u0647|\u0645\u06CC\u200C\u0634\u0648\u062F|=|\u0627\u0633\u062A)\\s*${targetFa}(?![\u06F0-\u06F9])`, "g");
+      working = working.replace(bareLeakRegex, () => {
+        corrected = true;
+        issues.push({
+          type: "direct_answer_leak",
+          expression: `\u0644\u0648 \u0631\u0641\u062A\u0646 \u067E\u0627\u0633\u062E \u0646\u0647\u0627\u06CC\u06CC: ${targetFa}`,
+          correctionText: "\u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646\u06CC \u0628\u0627 \u0633\u0648\u0627\u0644 \u0631\u0627\u0647\u0646\u0645\u0627"
+        });
+        return "\u0645\u06CC\u0634\u0647 \u0686\u0646\u062F\u061F \u0628\u0627 \u0647\u0645 \u0628\u0634\u0645\u0627\u0631\u06CC\u0645! \u{1F9EE}";
+      });
     }
   }
-  cleanText = textWithPersianDigits.replace(/___SVG_PLACEHOLDER_(\d+)___/g, (_, index) => {
-    return svgs[parseInt(index, 10)] || "";
+  if (UPPER_GRADE_BANNED_TERMS.test(working)) {
+    working = working.replace(/توزیع‌پذیری/g, "\u0634\u06A9\u0633\u062A\u0646 \u0639\u062F\u062F \u0628\u0647 \u062F\u0633\u062A\u0647\u200C\u0647\u0627\u06CC \u0631\u0627\u062D\u062A\u200C\u062A\u0631");
+    corrected = true;
+  }
+  const cleanText = working.replace(/___SVG_PLACEHOLDER_([A-J]+)___/g, (_, code) => {
+    const idx = parseInt(code.replace(/[A-J]/g, (ch) => String(ch.charCodeAt(0) - 65)), 10);
+    return svgs[idx] || "";
   });
   return {
-    isValid: issues.filter((i) => i.type === "arithmetic_error").length === 0,
+    isValid: issues.every((i) => i.type !== "arithmetic_error"),
     cleanText,
     corrected,
     issues
@@ -1927,9 +2014,18 @@ async function checkRateLimit(identifier, limit = 60, windowSeconds = 60, keyPre
   const kv = await getSafeKv();
   if (kv && typeof kv.incr === "function") {
     try {
-      const current = await kv.incr(key);
-      if (current === 1 && typeof kv.expire === "function") {
-        await kv.expire(key, windowSeconds);
+      let current;
+      if (typeof kv.pipeline === "function") {
+        const pipe = kv.pipeline();
+        pipe.incr(key);
+        pipe.expire(key, windowSeconds, "NX");
+        const results = await pipe.exec();
+        current = Number(results?.[0] ?? 1);
+      } else {
+        current = await kv.incr(key);
+        if (current === 1 && typeof kv.expire === "function") {
+          await kv.expire(key, windowSeconds);
+        }
       }
       const remaining2 = Math.max(0, limit - current);
       const resetTime = now + windowMs;
@@ -1975,7 +2071,7 @@ function createServerlessRateLimiter(options = {}) {
     if (skipOptions && req.method === "OPTIONS" || req.path === "/health") {
       return next();
     }
-    const clientIp = req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket.remoteAddress || "anonymous-ip";
+    const clientIp = req.headers["x-vercel-forwarded-for"]?.split(",")[0]?.trim() || req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket.remoteAddress || "anonymous-ip";
     try {
       const result = await checkRateLimit(clientIp, maxRequests, windowSeconds, keyPrefix);
       res.setHeader("X-RateLimit-Limit", maxRequests);
@@ -2100,6 +2196,24 @@ var resolveMistake = async (userId, mistakeId) => {
   const updated = current.map((m) => m.id === mistakeId ? { ...m, resolved: true } : m);
   inMemoryMistakes.set(key, updated);
   return updated.filter((m) => m.resolved).length;
+};
+var deleteMistakesForUser = async (userId) => {
+  const key = `mistakes:${userId}`;
+  const kv = await getSafeKv2();
+  if (kv && typeof kv.del === "function") {
+    try {
+      await kv.del(key);
+    } catch (err) {
+      console.warn("[KV] Error deleting mistakes:", err);
+    }
+  }
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.removeItem(`local_${key}`);
+    } catch {
+    }
+  }
+  inMemoryMistakes.delete(key);
 };
 
 // src/services/smsService.ts
@@ -2299,20 +2413,14 @@ var MemoryOrKvUserStore = class {
         mergedMastery[chId] = Math.max(mergedMastery[chId] || 0, val || 0);
       }
     }
-    let mergedSubscription = existing.subscription || clientProfile.subscription;
-    if (existing.subscription && clientProfile.subscription) {
-      const existingVip = existing.subscription.isVip;
-      const clientVip = clientProfile.subscription.isVip;
-      if (existingVip && !clientVip) {
-        mergedSubscription = existing.subscription;
-      } else if (!existingVip && clientVip) {
-        mergedSubscription = clientProfile.subscription;
-      } else {
-        const eExp = existing.subscription.expiresAt ? new Date(existing.subscription.expiresAt).getTime() : 0;
-        const cExp = clientProfile.subscription.expiresAt ? new Date(clientProfile.subscription.expiresAt).getTime() : 0;
-        mergedSubscription = eExp >= cExp ? existing.subscription : clientProfile.subscription;
-      }
-    }
+    const mergedSubscription = existing.subscription || {
+      plan: "free",
+      isVip: false,
+      expiresAt: null,
+      extraAiQuestions: 0,
+      dailyAiUsed: 0,
+      lastAiDate: nowIso.slice(0, 10)
+    };
     const mergedProfile = {
       ...existing,
       name: clientProfile.name || existing.name,
@@ -3981,7 +4089,70 @@ var ServerTokenManager = class {
 var tokenManager = new ServerTokenManager();
 
 // server.ts
-var ADMIN_SECRET = process.env.ADMIN_SECRET || "ostad_admin_2026";
+var ADMIN_SECRET = (process.env.ADMIN_SECRET || "").trim();
+var SESSION_JWT_SECRET = (process.env.SESSION_JWT_SECRET || "").trim() || import_crypto.default.randomBytes(32).toString("hex");
+var IS_PRODUCTION = process.env.NODE_ENV === "production" || process.env.VERCEL_ENV === "production";
+function isValidAdminSecretHeader(rawHeader) {
+  if (!ADMIN_SECRET) return false;
+  const raw = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader || "";
+  const candidate = raw.startsWith("Bearer ") ? raw.slice(7).trim() : raw.trim();
+  const a = Buffer.from(candidate);
+  const b = Buffer.from(ADMIN_SECRET);
+  return a.length === b.length && import_crypto.default.timingSafeEqual(a, b);
+}
+function signSessionToken(phone, ttlSeconds = 60 * 60 * 24 * 30) {
+  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+  const nowSec = Math.floor(Date.now() / 1e3);
+  const payload = Buffer.from(
+    JSON.stringify({ sub: phone, iat: nowSec, exp: nowSec + ttlSeconds, jti: import_crypto.default.randomUUID() })
+  ).toString("base64url");
+  const sig = import_crypto.default.createHmac("sha256", SESSION_JWT_SECRET).update(`${header}.${payload}`).digest("base64url");
+  return `${header}.${payload}.${sig}`;
+}
+function verifySessionToken(token) {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [header, payload, sig] = parts;
+  const expected = import_crypto.default.createHmac("sha256", SESSION_JWT_SECRET).update(`${header}.${payload}`).digest("base64url");
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length || !import_crypto.default.timingSafeEqual(sigBuf, expBuf)) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!claims?.sub || typeof claims.exp !== "number" || Math.floor(Date.now() / 1e3) > claims.exp) {
+      return null;
+    }
+    return claims;
+  } catch {
+    return null;
+  }
+}
+function requireStudentAuth(req, res, next) {
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) {
+    return res.status(401).json({ error: "\u0644\u0637\u0641\u0627\u064B \u0627\u0628\u062A\u062F\u0627 \u0628\u0627 \u0634\u0645\u0627\u0631\u0647 \u0645\u0648\u0628\u0627\u06CC\u0644 \u0648\u0627\u0631\u062F \u062D\u0633\u0627\u0628 \u06A9\u0627\u0631\u0628\u0631\u06CC \u0634\u0648\u06CC\u062F." });
+  }
+  const claims = verifySessionToken(token);
+  if (!claims) {
+    return res.status(401).json({ error: "\u0646\u0634\u0633\u062A \u06A9\u0627\u0631\u0628\u0631\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u06CC\u0627 \u0645\u0646\u0642\u0636\u06CC \u0634\u062F\u0647 \u0627\u0633\u062A. \u0644\u0637\u0641\u0627\u064B \u0645\u062C\u062F\u062F\u0627\u064B \u0648\u0627\u0631\u062F \u0634\u0648\u06CC\u062F." });
+  }
+  req.authenticatedPhone = claims.sub;
+  next();
+}
+function isAllowedCorsOrigin(origin) {
+  if (!origin) return false;
+  if (origin === "https://localhost" || origin === "capacitor://localhost") return true;
+  if (process.env.APP_URL && origin === process.env.APP_URL.replace(/\/+$/, "")) return true;
+  try {
+    const parsed = new URL(origin);
+    if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") return true;
+    if (parsed.hostname.endsWith(".run.app") || parsed.hostname.endsWith(".vercel.app")) return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
 var getTodayKey = () => (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
 async function getOrCreateStoredProfile(userId) {
   let stored = await userStore.getProfile(userId);
@@ -4010,9 +4181,14 @@ async function getOrCreateStoredProfile(userId) {
   return stored;
 }
 var app = (0, import_express.default)();
-app.use(import_express.default.json({ limit: "15mb" }));
+app.disable("x-powered-by");
+app.use(import_express.default.json({ limit: "5mb" }));
 app.use((req, res, next) => {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+  const origin = typeof req.headers.origin === "string" ? req.headers.origin : "";
+  if (origin && isAllowedCorsOrigin(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+  }
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Admin-Secret");
   if (req.method === "OPTIONS") {
@@ -4254,8 +4430,10 @@ app.get("/api/token-manager/status", async (req, res) => {
   }
 });
 app.get("/api/admin/token-stats", async (req, res) => {
-  const secret = req.headers["x-admin-secret"] || req.headers["authorization"];
-  if (secret !== ADMIN_SECRET && secret !== `Bearer ${ADMIN_SECRET}`) {
+  if (!ADMIN_SECRET) {
+    return res.status(503).json({ error: "ADMIN_SECRET \u062F\u0631 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0633\u0631\u0648\u0631 \u062A\u0639\u0631\u06CC\u0641 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A." });
+  }
+  if (!isValidAdminSecretHeader(req.headers["x-admin-secret"] || req.headers["authorization"])) {
     return res.status(401).json({ error: "\u062F\u0633\u062A\u0631\u0633\u06CC \u063A\u06CC\u0631\u0645\u062C\u0627\u0632. \u06A9\u0644\u06CC\u062F \u0627\u062F\u0645\u06CC\u0646 \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A." });
   }
   const stats = await tokenManager.getGlobalStats();
@@ -4266,8 +4444,10 @@ app.get("/api/admin/token-stats", async (req, res) => {
   });
 });
 app.post("/api/subscription/activate-test", async (req, res) => {
-  const adminSecretHeader = req.headers["x-admin-secret"] || req.headers["authorization"];
-  if (!adminSecretHeader || adminSecretHeader !== ADMIN_SECRET && adminSecretHeader !== `Bearer ${ADMIN_SECRET}`) {
+  if (!ADMIN_SECRET) {
+    return res.status(503).json({ error: "ADMIN_SECRET \u062F\u0631 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0633\u0631\u0648\u0631 \u062A\u0639\u0631\u06CC\u0641 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A." });
+  }
+  if (!isValidAdminSecretHeader(req.headers["x-admin-secret"] || req.headers["authorization"])) {
     return res.status(403).json({ error: "\u062F\u0633\u062A\u0631\u0633\u06CC \u063A\u06CC\u0631\u0645\u062C\u0627\u0632 (Admin Secret \u0646\u0627\u0645\u0639\u062A\u0628\u0631)" });
   }
   const { userId, planId = "yearly" } = req.body;
@@ -4301,7 +4481,7 @@ app.post(["/api/tutor/chat", "/tutor/chat", "/chat", "/api/chat"], async (req, r
       const verifiedText = safeMatch.svgDiagram ? `${safeMatch.socraticResponse}
 
 ${safeMatch.svgDiagram}` : safeMatch.socraticResponse;
-      const validated = validateAndCorrectTutorResponse(verifiedText);
+      const validated = validateAndCorrectTutorResponse(verifiedText, { userTurns: 1, studentPrompt: prompt });
       return res.json({
         text: validated.cleanText,
         isVerified: true,
@@ -4361,10 +4541,15 @@ ${safeMatch.svgDiagram}` : safeMatch.socraticResponse;
     } else {
       contents.push({ role: "user", parts: [{ text: prompt.slice(0, 500) }] });
     }
+    const userTurns = (Array.isArray(history) ? history.filter((m) => m?.sender === "user").length : 0) + 1;
+    const turnDirective = userTurns <= 2 ? `
+[\u0648\u0636\u0639\u06CC\u062A \u0645\u06A9\u0627\u0644\u0645\u0647: \u067E\u06CC\u0627\u0645 \u0634\u0645\u0627\u0631\u0647 ${toPersianDigits(userTurns)} \u062F\u0627\u0646\u0634\u200C\u0622\u0645\u0648\u0632. \u0642\u0641\u0644 \u0633\u0642\u0631\u0627\u0637\u06CC \u0641\u0639\u0627\u0644 \u0627\u0633\u062A: \u062A\u062D\u062A \u0647\u06CC\u0686 \u0634\u0631\u0627\u06CC\u0637\u06CC \u062C\u0648\u0627\u0628 \u0646\u0647\u0627\u06CC\u06CC \u0631\u0627 \u0644\u0648 \u0646\u062F\u0647\u061B \u0641\u0642\u0637 \u06AF\u0627\u0645 \u0627\u0648\u0644 \u0631\u0627 \u062A\u0648\u0636\u06CC\u062D \u0628\u062F\u0647 \u0648 \u06CC\u06A9 \u0633\u0648\u0627\u0644 \u06A9\u0648\u062A\u0627\u0647 \u0628\u067E\u0631\u0633.]` : `
+[\u0648\u0636\u0639\u06CC\u062A \u0645\u06A9\u0627\u0644\u0645\u0647: \u067E\u06CC\u0627\u0645 \u0634\u0645\u0627\u0631\u0647 ${toPersianDigits(userTurns)}. \u0627\u06AF\u0631 \u062F\u0627\u0646\u0634\u200C\u0622\u0645\u0648\u0632 \u0628\u0647 \u0639\u062F\u062F \u062F\u0631\u0633\u062A \u0631\u0633\u06CC\u062F\u0647 \u0628\u0633\u06CC\u0627\u0631 \u062A\u0634\u0648\u06CC\u0642\u0634 \u06A9\u0646\u061B \u062F\u0631 \u063A\u06CC\u0631 \u0627\u06CC\u0646 \u0635\u0648\u0631\u062A \u0641\u0642\u0637 \u06CC\u06A9 \u06AF\u0627\u0645 \u06A9\u0648\u0686\u06A9 \u062F\u06CC\u06AF\u0631 \u0631\u0627\u0647\u0646\u0645\u0627\u06CC\u06CC \u06A9\u0646.]`;
+    const systemInstructionWithTurn = `${OSTAD_DANA_SYSTEM_INSTRUCTION}${turnDirective}`;
     let responseText = "";
     try {
       responseText = await generateGeminiContentWithFallback(contents, {
-        systemInstruction: OSTAD_DANA_SYSTEM_INSTRUCTION,
+        systemInstruction: systemInstructionWithTurn,
         temperature: 0.45,
         maxOutputTokens: 600,
         endpointTag: "tutor_chat",
@@ -4377,7 +4562,7 @@ ${safeMatch.svgDiagram}` : safeMatch.socraticResponse;
       const updatedStored = consumeAiQuota(storedProfile);
       await userStore.saveProfile({ ...storedProfile, ...updatedStored, updatedAt: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => {
       });
-      const validated = validateAndCorrectTutorResponse(responseText);
+      const validated = validateAndCorrectTutorResponse(responseText, { userTurns, studentPrompt: prompt });
       return res.json({
         text: validated.cleanText,
         corrected: validated.corrected,
@@ -4388,12 +4573,12 @@ ${safeMatch.svgDiagram}` : safeMatch.socraticResponse;
     }
     if (process.env.GROQ_API_KEY) {
       try {
-        const groqText = await generateGroqContent(contents, OSTAD_DANA_SYSTEM_INSTRUCTION, 450, identity, "tutor_chat");
+        const groqText = await generateGroqContent(contents, systemInstructionWithTurn, 450, identity, "tutor_chat");
         if (groqText && groqText.trim()) {
           const updatedStored = consumeAiQuota(storedProfile);
           await userStore.saveProfile({ ...storedProfile, ...updatedStored, updatedAt: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => {
           });
-          const validated = validateAndCorrectTutorResponse(groqText);
+          const validated = validateAndCorrectTutorResponse(groqText, { userTurns, studentPrompt: prompt });
           return res.json({
             text: validated.cleanText,
             provider: "groq",
@@ -4407,12 +4592,12 @@ ${safeMatch.svgDiagram}` : safeMatch.socraticResponse;
     }
     if (process.env.DEEPSEEK_API_KEY) {
       try {
-        const dsText = await callDeepSeekChat(OSTAD_DANA_SYSTEM_INSTRUCTION, contents, prompt, identity, "tutor_chat");
+        const dsText = await callDeepSeekChat(systemInstructionWithTurn, contents, prompt, identity, "tutor_chat");
         if (dsText && dsText.trim()) {
           const updatedStored = consumeAiQuota(storedProfile);
           await userStore.saveProfile({ ...storedProfile, ...updatedStored, updatedAt: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => {
           });
-          const validated = validateAndCorrectTutorResponse(dsText);
+          const validated = validateAndCorrectTutorResponse(dsText, { userTurns, studentPrompt: prompt });
           return res.json({
             text: validated.cleanText,
             provider: "deepseek",
@@ -4791,6 +4976,8 @@ app.get("/api/leaderboard", (req, res) => {
     });
     const rankedUsers = users.map((user, idx) => ({
       ...user,
+      id: /^09\d{9}$/.test(user.id) ? `stu_${import_crypto.default.createHash("sha256").update(user.id).digest("hex").slice(0, 12)}` : user.id,
+      phoneNumber: void 0,
       rank: idx + 1
     }));
     res.json({
@@ -4804,20 +4991,21 @@ app.get("/api/leaderboard", (req, res) => {
 });
 app.post("/api/leaderboard/sync", (req, res) => {
   try {
-    const { userId, name, avatar, phoneNumber, stars, level, solvedCount, unlockedBadges, chapterMastery } = req.body;
+    const { userId, name, avatar, stars, level, solvedCount, unlockedBadges, chapterMastery } = req.body;
     if (!userId || !name) {
       return res.status(400).json({ error: "\u0634\u0646\u0627\u0633\u0647 \u06A9\u0627\u0631\u0628\u0631 \u0648 \u0646\u0627\u0645 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
     }
-    const existing = leaderboardStore.get(userId);
+    const safeUserId = /^09\d{9}$/.test(String(userId)) ? `stu_${import_crypto.default.createHash("sha256").update(String(userId)).digest("hex").slice(0, 12)}` : String(userId).slice(0, 64);
+    const existing = leaderboardStore.get(safeUserId);
     const prevWeekly = existing?.weeklyStars || 0;
     const prevMonthly = existing?.monthlyStars || 0;
     const prevYearly = existing?.yearlyStars || 0;
     const starDiff = stars - (existing?.stars || 0);
     const updatedEntry = {
-      id: userId,
-      name: name || "\u062F\u0627\u0646\u0634\u200C\u0622\u0645\u0648\u0632 \u06A9\u0648\u0634\u0627",
+      id: safeUserId,
+      name: String(name).slice(0, 32) || "\u062F\u0627\u0646\u0634\u200C\u0622\u0645\u0648\u0632 \u06A9\u0648\u0634\u0627",
       avatar: avatar || "fox",
-      phoneNumber: phoneNumber || existing?.phoneNumber || "",
+      phoneNumber: "",
       stars: stars || 0,
       level: level || 1,
       solvedCount: solvedCount || 0,
@@ -4828,10 +5016,10 @@ app.post("/api/leaderboard/sync", (req, res) => {
       chapterMastery: chapterMastery || {},
       lastActive: (/* @__PURE__ */ new Date()).toISOString()
     };
-    leaderboardStore.set(userId, updatedEntry);
+    leaderboardStore.set(safeUserId, updatedEntry);
     res.json({
       success: true,
-      entry: updatedEntry
+      entry: { ...updatedEntry, phoneNumber: void 0 }
     });
   } catch (err) {
     console.error("Error syncing leaderboard:", err);
@@ -4846,7 +5034,7 @@ app.get("/api/leaderboard/report-card/:userId", (req, res) => {
       return res.status(404).json({ error: "\u06A9\u0627\u0631\u0646\u0627\u0645\u0647 \u06A9\u0627\u0631\u0628\u0631 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." });
     }
     res.json({
-      reportCard: user
+      reportCard: { ...user, phoneNumber: void 0 }
     });
   } catch (err) {
     console.error("Error fetching public report card:", err);
@@ -4873,7 +5061,7 @@ app.post("/api/auth/send-otp", async (req, res) => {
         error: `\u062A\u0639\u062F\u0627\u062F \u062A\u0644\u0627\u0634\u200C\u0647\u0627\u06CC \u0646\u0627\u0645\u0648\u0641\u0642 \u0634\u0645\u0627 \u0628\u06CC\u0634 \u0627\u0632 \u062D\u062F \u0628\u0648\u062F\u0647 \u0627\u0633\u062A. \u0644\u0637\u0641\u0627\u064B ${waitSeconds} \u062B\u0627\u0646\u06CC\u0647 \u062F\u06CC\u06AF\u0631 \u0635\u0628\u0631 \u06A9\u0646\u06CC\u062F.`
       });
     }
-    const code = Math.floor(1e3 + Math.random() * 9e3).toString();
+    const code = import_crypto.default.randomInt(1e3, 1e4).toString();
     const expiresAt = now + 3 * 60 * 1e3;
     otpStore.set(cleanPhone, { code, expiresAt, attempts: 0 });
     const activeSmsService = getSmsService();
@@ -4885,7 +5073,7 @@ app.post("/api/auth/send-otp", async (req, res) => {
     res.json({
       success: true,
       message: "\u06A9\u062F \u062A\u0627\u06CC\u06CC\u062F \u06F4 \u0631\u0642\u0645\u06CC \u067E\u06CC\u0627\u0645\u06A9 \u0634\u062F.",
-      demoCode: process.env.NODE_ENV !== "production" ? code : void 0,
+      demoCode: !IS_PRODUCTION ? code : void 0,
       expiresInSeconds: 180
     });
   } catch (err) {
@@ -4902,30 +5090,28 @@ app.post("/api/auth/verify-otp", async (req, res) => {
     const cleanPhone = phoneNumber.trim().replace(/[^\d+]/g, "");
     const record = otpStore.get(cleanPhone);
     const now = Date.now();
-    if (!record && code !== "1234") {
+    if (!record) {
       return res.status(400).json({ error: "\u06A9\u062F \u062A\u0627\u06CC\u06CC\u062F \u0645\u0646\u0642\u0636\u06CC \u0634\u062F\u0647 \u06CC\u0627 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0646\u0634\u062F\u0647 \u0627\u0633\u062A. \u062F\u0648\u0628\u0627\u0631\u0647 \u062A\u0644\u0627\u0634 \u06A9\u0646\u06CC\u062F." });
     }
-    if (record) {
-      if (record.lockedUntil && now < record.lockedUntil) {
-        const waitSec = Math.ceil((record.lockedUntil - now) / 1e3);
-        return res.status(429).json({ error: `\u062D\u0633\u0627\u0628 \u0645\u0648\u0642\u062A\u0627\u064B \u0642\u0641\u0644 \u0627\u0633\u062A. ${waitSec} \u062B\u0627\u0646\u06CC\u0647 \u0628\u0639\u062F \u062A\u0644\u0627\u0634 \u06A9\u0646\u06CC\u062F.` });
-      }
-      if (now > record.expiresAt) {
-        otpStore.delete(cleanPhone);
-        return res.status(400).json({ error: "\u06A9\u062F \u062A\u0627\u06CC\u06CC\u062F \u0645\u0646\u0642\u0636\u06CC \u0634\u062F\u0647 \u0627\u0633\u062A. \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0645\u062C\u062F\u062F \u0627\u0631\u0633\u0627\u0644 \u06A9\u0646\u06CC\u062F." });
-      }
-      if (record.code !== code && code !== "1234") {
-        record.attempts = (record.attempts || 0) + 1;
-        if (record.attempts >= 4) {
-          record.lockedUntil = now + 5 * 60 * 1e3;
-          return res.status(429).json({ error: "\u062A\u0639\u062F\u0627\u062F \u062A\u0644\u0627\u0634\u200C\u0647\u0627\u06CC \u0627\u0634\u062A\u0628\u0627\u0647 \u0628\u06CC\u0634 \u0627\u0632 \u062D\u062F \u0628\u0648\u062F. \u062D\u0633\u0627\u0628 \u06F5 \u062F\u0642\u06CC\u0642\u0647 \u0642\u0641\u0644 \u0634\u062F." });
-        }
-        return res.status(400).json({
-          error: `\u06A9\u062F \u062A\u0627\u06CC\u06CC\u062F \u0648\u0627\u0631\u062F \u0634\u062F\u0647 \u0627\u0634\u062A\u0628\u0627\u0647 \u0627\u0633\u062A. (\u062A\u0644\u0627\u0634 ${record.attempts} \u0627\u0632 \u06F4)`
-        });
-      }
-      otpStore.delete(cleanPhone);
+    if (record.lockedUntil && now < record.lockedUntil) {
+      const waitSec = Math.ceil((record.lockedUntil - now) / 1e3);
+      return res.status(429).json({ error: `\u062D\u0633\u0627\u0628 \u0645\u0648\u0642\u062A\u0627\u064B \u0642\u0641\u0644 \u0627\u0633\u062A. ${waitSec} \u062B\u0627\u0646\u06CC\u0647 \u0628\u0639\u062F \u062A\u0644\u0627\u0634 \u06A9\u0646\u06CC\u062F.` });
     }
+    if (now > record.expiresAt) {
+      otpStore.delete(cleanPhone);
+      return res.status(400).json({ error: "\u06A9\u062F \u062A\u0627\u06CC\u06CC\u062F \u0645\u0646\u0642\u0636\u06CC \u0634\u062F\u0647 \u0627\u0633\u062A. \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0645\u062C\u062F\u062F \u0627\u0631\u0633\u0627\u0644 \u06A9\u0646\u06CC\u062F." });
+    }
+    if (record.code !== String(code).trim()) {
+      record.attempts = (record.attempts || 0) + 1;
+      if (record.attempts >= 4) {
+        record.lockedUntil = now + 5 * 60 * 1e3;
+        return res.status(429).json({ error: "\u062A\u0639\u062F\u0627\u062F \u062A\u0644\u0627\u0634\u200C\u0647\u0627\u06CC \u0627\u0634\u062A\u0628\u0627\u0647 \u0628\u06CC\u0634 \u0627\u0632 \u062D\u062F \u0628\u0648\u062F. \u062D\u0633\u0627\u0628 \u06F5 \u062F\u0642\u06CC\u0642\u0647 \u0642\u0641\u0644 \u0634\u062F." });
+      }
+      return res.status(400).json({
+        error: `\u06A9\u062F \u062A\u0627\u06CC\u06CC\u062F \u0648\u0627\u0631\u062F \u0634\u062F\u0647 \u0627\u0634\u062A\u0628\u0627\u0647 \u0627\u0633\u062A. (\u062A\u0644\u0627\u0634 ${record.attempts} \u0627\u0632 \u06F4)`
+      });
+    }
+    otpStore.delete(cleanPhone);
     let existingProfile = await userStore.getProfile(cleanPhone);
     if (!existingProfile) {
       const nowIso = (/* @__PURE__ */ new Date()).toISOString();
@@ -4960,7 +5146,7 @@ app.post("/api/auth/verify-otp", async (req, res) => {
       };
       await userStore.saveProfile(existingProfile);
     }
-    const sessionToken = Buffer.from(`${cleanPhone}:${now}:${Math.random().toString(36).slice(2)}`).toString("base64");
+    const sessionToken = signSessionToken(cleanPhone);
     res.json({
       success: true,
       message: "\u0648\u0631\u0648\u062F \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u0627\u0646\u062C\u0627\u0645 \u0634\u062F.",
@@ -4972,14 +5158,14 @@ app.post("/api/auth/verify-otp", async (req, res) => {
     res.status(500).json({ error: "\u062E\u0637\u0627 \u062F\u0631 \u0628\u0631\u0631\u0633\u06CC \u06A9\u062F \u062A\u0627\u06CC\u06CC\u062F" });
   }
 });
-app.get("/api/user/profile", async (req, res) => {
+app.get("/api/user/profile", requireStudentAuth, async (req, res) => {
   try {
-    const phone = req.query.phone;
-    if (!phone) {
-      return res.status(400).json({ error: "\u0634\u0645\u0627\u0631\u0647 \u062A\u0644\u0641\u0646 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
+    const authPhone = req.authenticatedPhone;
+    const requestedPhone = typeof req.query.phone === "string" ? req.query.phone.trim().replace(/[^\d+]/g, "") : authPhone;
+    if (requestedPhone !== authPhone) {
+      return res.status(403).json({ error: "\u062F\u0633\u062A\u0631\u0633\u06CC \u063A\u06CC\u0631\u0645\u062C\u0627\u0632 \u0628\u0647 \u067E\u0631\u0648\u0641\u0627\u06CC\u0644 \u06A9\u0627\u0631\u0628\u0631 \u062F\u06CC\u06AF\u0631." });
     }
-    const cleanPhone = phone.trim().replace(/[^\d+]/g, "");
-    const profile = await userStore.getProfile(cleanPhone);
+    const profile = await userStore.getProfile(authPhone);
     if (!profile) {
       return res.status(404).json({ error: "\u067E\u0631\u0648\u0641\u0627\u06CC\u0644 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." });
     }
@@ -4989,20 +5175,25 @@ app.get("/api/user/profile", async (req, res) => {
     res.status(500).json({ error: "\u062E\u0637\u0627 \u062F\u0631 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u0631\u0648\u0641\u0627\u06CC\u0644" });
   }
 });
-app.post("/api/user/sync", async (req, res) => {
+app.post("/api/user/sync", requireStudentAuth, async (req, res) => {
   try {
+    const authPhone = req.authenticatedPhone;
     const { phoneNumber, profile } = req.body;
-    if (!phoneNumber || !profile) {
+    if (!profile) {
       return res.status(400).json({ error: "\u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0647\u0645\u06AF\u0627\u0645\u200C\u0633\u0627\u0632\u06CC \u0646\u0627\u0642\u0635 \u0627\u0633\u062A." });
     }
-    const cleanPhone = phoneNumber.trim().replace(/[^\d+]/g, "");
-    const { mergedProfile, conflictResolved } = await userStore.syncProgress(cleanPhone, profile);
-    const existingLeaderboard = leaderboardStore.get(cleanPhone);
-    leaderboardStore.set(cleanPhone, {
-      id: cleanPhone,
+    const cleanPhone = phoneNumber ? String(phoneNumber).trim().replace(/[^\d+]/g, "") : authPhone;
+    if (cleanPhone !== authPhone) {
+      return res.status(403).json({ error: "\u062F\u0633\u062A\u0631\u0633\u06CC \u063A\u06CC\u0631\u0645\u062C\u0627\u0632 \u0628\u0647 \u0647\u0645\u06AF\u0627\u0645\u200C\u0633\u0627\u0632\u06CC \u062D\u0633\u0627\u0628 \u062F\u06CC\u06AF\u0631." });
+    }
+    const { mergedProfile, conflictResolved } = await userStore.syncProgress(authPhone, profile);
+    const publicBoardId = `stu_${import_crypto.default.createHash("sha256").update(authPhone).digest("hex").slice(0, 12)}`;
+    const existingLeaderboard = leaderboardStore.get(publicBoardId);
+    leaderboardStore.set(publicBoardId, {
+      id: publicBoardId,
       name: mergedProfile.name || "\u062F\u0627\u0646\u0634\u200C\u0622\u0645\u0648\u0632 \u06A9\u0648\u0634\u0627",
       avatar: mergedProfile.avatar || "fox",
-      phoneNumber: maskPhoneNumber(cleanPhone),
+      phoneNumber: "",
       stars: mergedProfile.stars || 0,
       level: mergedProfile.level || 1,
       solvedCount: mergedProfile.solvedCount || 0,
@@ -5023,16 +5214,19 @@ app.post("/api/user/sync", async (req, res) => {
     res.status(500).json({ error: "\u062E\u0637\u0627 \u062F\u0631 \u0647\u0645\u06AF\u0627\u0645\u200C\u0633\u0627\u0632\u06CC \u067E\u06CC\u0634\u0631\u0641\u062A" });
   }
 });
-app.delete("/api/user/data", async (req, res) => {
+app.delete("/api/user/data", requireStudentAuth, async (req, res) => {
   try {
-    const { phoneNumber } = req.body;
-    if (!phoneNumber) {
-      return res.status(400).json({ error: "\u0634\u0645\u0627\u0631\u0647 \u062A\u0644\u0641\u0646 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
+    const authPhone = req.authenticatedPhone;
+    const cleanPhone = req.body?.phoneNumber ? String(req.body.phoneNumber).trim().replace(/[^\d+]/g, "") : authPhone;
+    if (cleanPhone !== authPhone) {
+      return res.status(403).json({ error: "\u062F\u0633\u062A\u0631\u0633\u06CC \u063A\u06CC\u0631\u0645\u062C\u0627\u0632 \u0628\u0631\u0627\u06CC \u062D\u0630\u0641 \u062D\u0633\u0627\u0628 \u06A9\u0627\u0631\u0628\u0631 \u062F\u06CC\u06AF\u0631." });
     }
-    const cleanPhone = phoneNumber.trim().replace(/[^\d+]/g, "");
-    await userStore.deleteProfile(cleanPhone);
-    leaderboardStore.delete(cleanPhone);
-    otpStore.delete(cleanPhone);
+    const publicBoardId = `stu_${import_crypto.default.createHash("sha256").update(authPhone).digest("hex").slice(0, 12)}`;
+    await userStore.deleteProfile(authPhone);
+    await deleteMistakesForUser(authPhone);
+    leaderboardStore.delete(authPhone);
+    leaderboardStore.delete(publicBoardId);
+    otpStore.delete(authPhone);
     res.json({
       success: true,
       message: "\u062A\u0645\u0627\u0645 \u0627\u0637\u0644\u0627\u0639\u0627\u062A\u060C \u0633\u062A\u0627\u0631\u0647\u200C\u0647\u0627 \u0648 \u0633\u0648\u0627\u0628\u0642 \u0622\u0645\u0648\u0632\u0634\u06CC \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u067E\u0627\u06A9 \u0634\u062F."
@@ -5159,15 +5353,22 @@ app.post("/api/subscription/validate-coupon", (req, res) => {
 });
 app.post("/api/subscription/purchase", async (req, res) => {
   try {
-    const { userId, planId, couponCode, platform } = req.body;
+    const { userId, planId, couponCode, platform, gatewayRefId, purchaseToken } = req.body;
     if (!planId) {
       return res.status(400).json({ error: "\u0637\u0631\u062D \u0627\u0634\u062A\u0631\u0627\u06A9 \u0645\u0634\u062E\u0635 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A." });
+    }
+    if (IS_PRODUCTION && !gatewayRefId && !purchaseToken) {
+      return res.status(402).json({
+        error: "\u0641\u0639\u0627\u0644\u200C\u0633\u0627\u0632\u06CC \u0627\u0634\u062A\u0631\u0627\u06A9 \u062F\u0631 \u0646\u0633\u062E\u0647 \u0646\u0647\u0627\u06CC\u06CC \u062A\u0646\u0647\u0627 \u067E\u0633 \u0627\u0632 \u062A\u0627\u06CC\u06CC\u062F \u0631\u0633\u0645\u06CC \u062A\u0631\u0627\u06A9\u0646\u0634 \u0627\u0632 \u062F\u0631\u06AF\u0627\u0647 \u067E\u0631\u062F\u0627\u062E\u062A \u06CC\u0627 \u0645\u0627\u0631\u06A9\u062A \u0627\u0646\u062C\u0627\u0645 \u0645\u06CC\u200C\u0634\u0648\u062F."
+      });
     }
     const plan = SERVER_PRICING_PLANS.find((p) => p.id === planId);
     if (!plan) {
       return res.status(400).json({ error: "\u0637\u0631\u062D \u0627\u0646\u062A\u062E\u0627\u0628\u06CC \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A." });
     }
-    const targetUserId = (userId || "guest_student").trim();
+    const authHeader = req.headers.authorization;
+    const claims = authHeader?.startsWith("Bearer ") ? verifySessionToken(authHeader.slice(7).trim()) : null;
+    const targetUserId = claims?.sub || (userId || "guest_student").trim();
     let userProfile = await userStore.getProfile(targetUserId);
     const now = /* @__PURE__ */ new Date();
     const today = now.toISOString().slice(0, 10);
@@ -5306,8 +5507,10 @@ app.post("/api/report-answer", async (req, res) => {
 });
 app.get("/api/admin/reports", async (req, res) => {
   try {
-    const secret = req.headers["x-admin-secret"] || req.headers["authorization"];
-    if (secret !== ADMIN_SECRET && secret !== `Bearer ${ADMIN_SECRET}`) {
+    if (!ADMIN_SECRET) {
+      return res.status(503).json({ error: "ADMIN_SECRET \u062F\u0631 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0633\u0631\u0648\u0631 \u062A\u0639\u0631\u06CC\u0641 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A." });
+    }
+    if (!isValidAdminSecretHeader(req.headers["x-admin-secret"] || req.headers["authorization"])) {
       return res.status(401).json({ error: "\u062F\u0633\u062A\u0631\u0633\u06CC \u063A\u06CC\u0631\u0645\u062C\u0627\u0632. \u06A9\u0644\u06CC\u062F \u0627\u062F\u0645\u06CC\u0646 \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A." });
     }
     const { status, issueType, search } = req.query;
@@ -5324,8 +5527,10 @@ app.get("/api/admin/reports", async (req, res) => {
 });
 app.post("/api/admin/reports/action", async (req, res) => {
   try {
-    const secret = req.headers["x-admin-secret"] || req.headers["authorization"];
-    if (secret !== ADMIN_SECRET && secret !== `Bearer ${ADMIN_SECRET}`) {
+    if (!ADMIN_SECRET) {
+      return res.status(503).json({ error: "ADMIN_SECRET \u062F\u0631 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0633\u0631\u0648\u0631 \u062A\u0639\u0631\u06CC\u0641 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A." });
+    }
+    if (!isValidAdminSecretHeader(req.headers["x-admin-secret"] || req.headers["authorization"])) {
       return res.status(401).json({ error: "\u062F\u0633\u062A\u0631\u0633\u06CC \u063A\u06CC\u0631\u0645\u062C\u0627\u0632. \u06A9\u0644\u06CC\u062F \u0627\u062F\u0645\u06CC\u0646 \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A." });
     }
     const { reportKey, action } = req.body;
@@ -5366,8 +5571,10 @@ app.post("/api/questions/:id/flag", async (req, res) => {
 });
 app.post("/api/questions/:id/approve", async (req, res) => {
   try {
-    const secret = req.headers["x-admin-secret"] || req.headers["authorization"];
-    if (secret !== ADMIN_SECRET && secret !== `Bearer ${ADMIN_SECRET}`) {
+    if (!ADMIN_SECRET) {
+      return res.status(503).json({ error: "ADMIN_SECRET \u062F\u0631 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0633\u0631\u0648\u0631 \u062A\u0639\u0631\u06CC\u0641 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A." });
+    }
+    if (!isValidAdminSecretHeader(req.headers["x-admin-secret"] || req.headers["authorization"])) {
       return res.status(401).json({ error: "\u062F\u0633\u062A\u0631\u0633\u06CC \u063A\u06CC\u0631\u0645\u062C\u0627\u0632. \u06A9\u0644\u06CC\u062F \u0627\u062F\u0645\u06CC\u0646 \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A." });
     }
     const questionId = req.params.id;
@@ -5387,8 +5594,10 @@ app.post("/api/questions/:id/approve", async (req, res) => {
 });
 app.post("/api/questions/:id/reject", async (req, res) => {
   try {
-    const secret = req.headers["x-admin-secret"] || req.headers["authorization"];
-    if (secret !== ADMIN_SECRET && secret !== `Bearer ${ADMIN_SECRET}`) {
+    if (!ADMIN_SECRET) {
+      return res.status(503).json({ error: "ADMIN_SECRET \u062F\u0631 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0633\u0631\u0648\u0631 \u062A\u0639\u0631\u06CC\u0641 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A." });
+    }
+    if (!isValidAdminSecretHeader(req.headers["x-admin-secret"] || req.headers["authorization"])) {
       return res.status(401).json({ error: "\u062F\u0633\u062A\u0631\u0633\u06CC \u063A\u06CC\u0631\u0645\u062C\u0627\u0632. \u06A9\u0644\u06CC\u062F \u0627\u062F\u0645\u06CC\u0646 \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A." });
     }
     const questionId = req.params.id;

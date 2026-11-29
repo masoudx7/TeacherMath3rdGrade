@@ -20,6 +20,7 @@ import {
 import { PRIVACY_POLICY_DATA } from '../data/privacyPolicy';
 import { playSound } from '../utils/sound';
 import { apiUrl } from '../utils/apiConfig';
+import { getAuthHeaders, clearSessionToken } from '../utils/authSession';
 
 export interface ParentalConsentModalProps {
   isOpen: boolean;
@@ -55,14 +56,16 @@ export const ParentalConsentModal: React.FC<ParentalConsentModalProps> = ({
 
   // وضعیت‌های تنظیمات اختیاری
   const [allowCloudBackup, setAllowCloudBackup] = useState(true);
-  const [allowLeaderboard, setAllowLeaderboard] = useState(true);
+  const [allowLeaderboard, setAllowLeaderboard] = useState(false);
+  const [confirmWipeStep, setConfirmWipeStep] = useState(false);
+  const [wipeError, setWipeError] = useState<string | null>(null);
   const [isWiping, setIsWiping] = useState(false);
   const [wipeSuccess, setWipeSuccess] = useState(false);
 
   const generateNewChallenge = () => {
-    const n1 = Math.floor(Math.random() * 25) + 15;
-    const n2 = Math.floor(Math.random() * 30) + 20;
-    setChallenge({ n1, n2, ans: n1 + n2 });
+    const n1 = Math.floor(Math.random() * 12) + 12; // 12..23 (beyond 3rd grade 1-digit multiplication)
+    const n2 = Math.floor(Math.random() * 5) + 4;   // 4..8
+    setChallenge({ n1, n2, ans: n1 * n2 });
     setUserAnswer('');
     setChallengeError(null);
   };
@@ -111,34 +114,38 @@ export const ParentalConsentModal: React.FC<ParentalConsentModalProps> = ({
 
   // پاک‌سازی کامل داده‌ها (Right to Erasure)
   const handleWipeData = async () => {
-    if (!window.confirm('آیا از پاک کردن کامل تمام اطلاعات پیشرفت و ستاره‌های فرزندتان اطمینان دارید؟ این عملیات غیرقابل بازگشت است.')) {
-      return;
-    }
-
+    setWipeError(null);
     setIsWiping(true);
     try {
       if (phoneNumber) {
-        await fetch(apiUrl('/api/user/data'), {
+        const res = await fetch(apiUrl('/api/user/data'), {
           method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ phoneNumber }),
         });
+        if (!res.ok && res.status !== 401) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || 'خطا در پاک‌سازی اطلاعات سرور');
+        }
       }
 
+      clearSessionToken();
+      localStorage.removeItem('math_tutor_3rd_profile_v4');
       localStorage.removeItem('math_tutor_3rd_profile_v3');
       localStorage.removeItem('ostad_dana_chat_history_v2');
       localStorage.removeItem('ostad_mistakes_v1');
       localStorage.removeItem('math_tutor_user_mistakes_v1');
 
+      setConfirmWipeStep(false);
       setWipeSuccess(true);
       playSound('star', soundEnabled);
       setTimeout(() => {
         onDataWiped?.();
         onClose?.();
       }, 2000);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      alert('خطا در پاک‌سازی اطلاعات');
+      setWipeError(err?.message || 'خطا در پاک‌سازی اطلاعات');
     } finally {
       setIsWiping(false);
     }
@@ -198,12 +205,12 @@ export const ParentalConsentModal: React.FC<ParentalConsentModalProps> = ({
               تأیید حضور والد یا سرپرست قانونی
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 mb-4 max-w-md mx-auto">
-              جهت اطمینان از اینکه تنظیمات توسط والد مدیریت می‌شود و نه کودک ۹ ساله، لطفاً حاصل جمع زیر را وارد فرمایید:
+              جهت اطمینان از اینکه تنظیمات توسط والد مدیریت می‌شود و نه کودک ۹ ساله، لطفاً حاصل ضرب زیر را وارد فرمایید:
             </p>
 
             <form onSubmit={handleVerifyParentChallenge} className="max-w-xs mx-auto space-y-3">
               <div className="bg-white px-4 py-3 rounded-xl border border-amber-200 text-lg font-black text-amber-900 tracking-wider">
-                {challenge.n1} + {challenge.n2} = ؟
+                {challenge.n1} × {challenge.n2} = ؟
               </div>
               <input
                 type="text"
@@ -342,29 +349,57 @@ export const ParentalConsentModal: React.FC<ParentalConsentModalProps> = ({
               )}
             </div>
 
-            {/* در حالت تنظیمات والدین: دکمه حذف سوابق */}
+            {/* در حالت تنظیمات والدین: دکمه حذف سوابق با تایید دومرحله‌ای درون‌صفحه */}
             {!isMandatoryGate && (
-              <div className="border border-rose-200 bg-rose-50/50 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div className="flex items-center gap-3 text-right">
-                  <AlertTriangle className="w-7 h-7 text-rose-600 shrink-0" />
-                  <div>
-                    <h4 className="text-xs sm:text-sm font-bold text-rose-900">
-                      پاک‌سازی فوری همه اطلاعات فرزندم
-                    </h4>
-                    <p className="text-[11px] sm:text-xs text-rose-700">
-                      تمامی ستاره‌ها، امتیازها و حساب کاربری برای همیشه پاک خواهد شد.
-                    </p>
+              <div className="border border-rose-200 bg-rose-50/50 rounded-2xl p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 text-right">
+                    <AlertTriangle className="w-7 h-7 text-rose-600 shrink-0" />
+                    <div>
+                      <h4 className="text-xs sm:text-sm font-bold text-rose-900">
+                        پاک‌سازی فوری همه اطلاعات فرزندم
+                      </h4>
+                      <p className="text-[11px] sm:text-xs text-rose-700">
+                        تمامی ستاره‌ها، امتیازها و حساب کاربری برای همیشه پاک خواهد شد.
+                      </p>
+                    </div>
                   </div>
+
+                  {!confirmWipeStep ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmWipeStep(true)}
+                      disabled={isWiping}
+                      className="w-full sm:w-auto px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 disabled:opacity-50"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      حذف همه داده‌ها
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmWipeStep(false)}
+                        disabled={isWiping}
+                        className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+                      >
+                        انصراف
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleWipeData}
+                        disabled={isWiping}
+                        className="px-4 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {isWiping ? 'در حال پاک‌سازی...' : 'تایید حذف دائمی'}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                <button
-                  onClick={handleWipeData}
-                  disabled={isWiping}
-                  className="w-full sm:w-auto px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 disabled:opacity-50"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  {isWiping ? 'در حال پاک‌سازی...' : 'حذف همه داده‌ها'}
-                </button>
+                {wipeError && (
+                  <p className="text-xs text-rose-700 font-bold text-center">{wipeError}</p>
+                )}
               </div>
             )}
 

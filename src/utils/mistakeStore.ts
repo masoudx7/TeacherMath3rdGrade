@@ -125,3 +125,23 @@ export const resolveMistake = async (userId: string, mistakeId: string) => {
   inMemoryMistakes.set(key, updated);
   return updated.filter(m => m.resolved).length;
 };
+
+export const deleteMistakesForUser = async (userId: string): Promise<void> => {
+  const key = `mistakes:${userId}`;
+  const kv = await getSafeKv();
+  if (kv && typeof kv.del === 'function') {
+    try {
+      await kv.del(key);
+    } catch (err) {
+      console.warn('[KV] Error deleting mistakes:', err);
+    }
+  }
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.removeItem(`local_${key}`);
+    } catch {
+      // ignore
+    }
+  }
+  inMemoryMistakes.delete(key);
+};

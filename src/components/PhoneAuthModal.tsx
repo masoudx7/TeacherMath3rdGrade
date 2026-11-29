@@ -6,7 +6,7 @@ import { apiUrl } from '../utils/apiConfig';
 interface PhoneAuthModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onLoginSuccess: (phoneNumber: string, name?: string, serverProfile?: any) => void;
+  onLoginSuccess: (phoneNumber: string, name?: string, serverProfile?: any, token?: string) => void;
   soundEnabled: boolean;
   currentPhoneNumber?: string;
   isLoggedIn?: boolean;
@@ -87,7 +87,7 @@ export const PhoneAuthModal: React.FC<PhoneAuthModalProps> = ({
       }
 
       setPhoneNumber(cleanPhone);
-      setDemoCode(data.demoCode || '1234');
+      setDemoCode(data.demoCode || null);
       setStep('otp');
       setTimerSeconds(60);
       setOtpDigits(['', '', '', '']);
@@ -197,7 +197,7 @@ export const PhoneAuthModal: React.FC<PhoneAuthModalProps> = ({
       }
 
       playSound('correct', soundEnabled);
-      onLoginSuccess(phoneNumber, studentName, data.profile);
+      onLoginSuccess(phoneNumber, studentName, data.profile, data.token);
       onClose();
     } catch (err: any) {
       setError(err.message || 'کد تایید اشتباه است.');
@@ -361,7 +361,7 @@ export const PhoneAuthModal: React.FC<PhoneAuthModalProps> = ({
                     </button>
                   </div>
                   <p className="text-[11px] text-amber-800/80 font-normal text-right leading-relaxed border-t border-amber-200/60 pt-1.5">
-                    💡 کد تایید ۴ رقمی به طور آنلاین صادر شده و با زدن دکمه «جای‌گذاری خودکار» به‌صورت سریع پر می‌شود. (کد پشتیبان: <code className="font-mono font-bold">1234</code>)
+                    💡 کد تایید آزمایشی فقط در محیط توسعه نمایش داده شده است.
                   </p>
                 </div>
               )}

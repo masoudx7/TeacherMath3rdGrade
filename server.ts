@@ -1,15 +1,17 @@
 import 'dotenv/config';
+import crypto from 'crypto';
 import express from 'express';
 import path from 'path';
 import { GoogleGenAI, Type } from '@google/genai';
 import { generateFallbackTutorResponse } from './src/utils/tutorFallback';
 import { SAMPLE_QUIZZES } from './src/data/curriculum';
 import { checkRateLimit, createServerlessRateLimiter } from './middleware/rateLimit';
-import { saveMistake, getMistakes, resolveMistake } from './src/utils/mistakeStore';
+import { saveMistake, getMistakes, resolveMistake, deleteMistakesForUser } from './src/utils/mistakeStore';
 import { 
   OSTAD_DANA_SYSTEM_INSTRUCTION, 
   findVerifiedSafeResponse, 
-  validateAndCorrectTutorResponse 
+  validateAndCorrectTutorResponse,
+  toPersianDigits,
 } from './src/utils/safeTutorEngine';
 import { getSmsService } from './src/services/smsService';
 import { userStore, maskPhoneNumber } from './src/services/userStore';
@@ -23,7 +25,84 @@ import {
   getTokenManagerConfig,
 } from './src/services/tokenManager';
 
-const ADMIN_SECRET = process.env.ADMIN_SECRET || 'ostad_admin_2026';
+const ADMIN_SECRET = (process.env.ADMIN_SECRET || '').trim();
+const SESSION_JWT_SECRET =
+  (process.env.SESSION_JWT_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
+const IS_PRODUCTION =
+  process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
+
+function isValidAdminSecretHeader(rawHeader: string | string[] | undefined): boolean {
+  if (!ADMIN_SECRET) return false;
+  const raw = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader || '';
+  const candidate = raw.startsWith('Bearer ') ? raw.slice(7).trim() : raw.trim();
+  const a = Buffer.from(candidate);
+  const b = Buffer.from(ADMIN_SECRET);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function signSessionToken(phone: string, ttlSeconds = 60 * 60 * 24 * 30): string {
+  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const nowSec = Math.floor(Date.now() / 1000);
+  const payload = Buffer.from(
+    JSON.stringify({ sub: phone, iat: nowSec, exp: nowSec + ttlSeconds, jti: crypto.randomUUID() })
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', SESSION_JWT_SECRET)
+    .update(`${header}.${payload}`)
+    .digest('base64url');
+  return `${header}.${payload}.${sig}`;
+}
+
+function verifySessionToken(token: string): { sub: string; iat: number; exp: number } | null {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [header, payload, sig] = parts;
+  const expected = crypto
+    .createHmac('sha256', SESSION_JWT_SECRET)
+    .update(`${header}.${payload}`)
+    .digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!claims?.sub || typeof claims.exp !== 'number' || Math.floor(Date.now() / 1000) > claims.exp) {
+      return null;
+    }
+    return claims;
+  } catch {
+    return null;
+  }
+}
+
+function requireStudentAuth(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token) {
+    return res.status(401).json({ error: 'لطفاً ابتدا با شماره موبایل وارد حساب کاربری شوید.' });
+  }
+  const claims = verifySessionToken(token);
+  if (!claims) {
+    return res.status(401).json({ error: 'نشست کاربری نامعتبر یا منقضی شده است. لطفاً مجدداً وارد شوید.' });
+  }
+  (req as any).authenticatedPhone = claims.sub;
+  next();
+}
+
+function isAllowedCorsOrigin(origin: string): boolean {
+  if (!origin) return false;
+  if (origin === 'https://localhost' || origin === 'capacitor://localhost') return true;
+  if (process.env.APP_URL && origin === process.env.APP_URL.replace(/\/+$/, '')) return true;
+  try {
+    const parsed = new URL(origin);
+    if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') return true;
+    if (parsed.hostname.endsWith('.run.app') || parsed.hostname.endsWith('.vercel.app')) return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 const getTodayKey = () => new Date().toISOString().split('T')[0];
 
 async function getOrCreateStoredProfile(userId: string) {
@@ -54,11 +133,16 @@ async function getOrCreateStoredProfile(userId: string) {
 }
 
 const app = express();
-app.use(express.json({ limit: '15mb' }));
+app.disable('x-powered-by');
+app.use(express.json({ limit: '5mb' }));
 
-// CORS middleware for Vercel / cross-domain & Android Capacitor compatibility
+// CORS middleware restricted to verified app/preview/Capacitor origins
 app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+  if (origin && isAllowedCorsOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Admin-Secret');
   if (req.method === 'OPTIONS') {
@@ -376,8 +460,10 @@ app.get('/api/token-manager/status', async (req, res) => {
 
 // Admin Token Manager Telemetry Endpoint (Protected by ADMIN_SECRET)
 app.get('/api/admin/token-stats', async (req, res) => {
-  const secret = req.headers['x-admin-secret'] || req.headers['authorization'];
-  if (secret !== ADMIN_SECRET && secret !== `Bearer ${ADMIN_SECRET}`) {
+  if (!ADMIN_SECRET) {
+    return res.status(503).json({ error: 'ADMIN_SECRET در تنظیمات سرور تعریف نشده است.' });
+  }
+  if (!isValidAdminSecretHeader(req.headers['x-admin-secret'] || req.headers['authorization'])) {
     return res.status(401).json({ error: 'دسترسی غیرمجاز. کلید ادمین معتبر نیست.' });
   }
   const stats = await tokenManager.getGlobalStats();
@@ -390,9 +476,10 @@ app.get('/api/admin/token-stats', async (req, res) => {
 
 // Admin Test Subscription Activation Endpoint
 app.post('/api/subscription/activate-test', async (req, res) => {
-  const adminSecretHeader = req.headers['x-admin-secret'] || req.headers['authorization'];
-
-  if (!adminSecretHeader || (adminSecretHeader !== ADMIN_SECRET && adminSecretHeader !== `Bearer ${ADMIN_SECRET}`)) {
+  if (!ADMIN_SECRET) {
+    return res.status(503).json({ error: 'ADMIN_SECRET در تنظیمات سرور تعریف نشده است.' });
+  }
+  if (!isValidAdminSecretHeader(req.headers['x-admin-secret'] || req.headers['authorization'])) {
     return res.status(403).json({ error: 'دسترسی غیرمجاز (Admin Secret نامعتبر)' });
   }
 
@@ -435,7 +522,7 @@ app.post(['/api/tutor/chat', '/tutor/chat', '/chat', '/api/chat'], async (req, r
         : safeMatch.socraticResponse;
       
       // عبور از لایه اعتبارسنجی
-      const validated = validateAndCorrectTutorResponse(verifiedText);
+      const validated = validateAndCorrectTutorResponse(verifiedText, { userTurns: 1, studentPrompt: prompt });
       return res.json({ 
         text: validated.cleanText,
         isVerified: true,
@@ -507,11 +594,18 @@ app.post(['/api/tutor/chat', '/tutor/chat', '/chat', '/api/chat'], async (req, r
       contents.push({ role: 'user', parts: [{ text: prompt.slice(0, 500) }] });
     }
 
+    const userTurns = (Array.isArray(history) ? history.filter((m: any) => m?.sender === 'user').length : 0) + 1;
+    const turnDirective =
+      userTurns <= 2
+        ? `\n[وضعیت مکالمه: پیام شماره ${toPersianDigits(userTurns)} دانش‌آموز. قفل سقراطی فعال است: تحت هیچ شرایطی جواب نهایی را لو نده؛ فقط گام اول را توضیح بده و یک سوال کوتاه بپرس.]`
+        : `\n[وضعیت مکالمه: پیام شماره ${toPersianDigits(userTurns)}. اگر دانش‌آموز به عدد درست رسیده بسیار تشویقش کن؛ در غیر این صورت فقط یک گام کوچک دیگر راهنمایی کن.]`;
+    const systemInstructionWithTurn = `${OSTAD_DANA_SYSTEM_INSTRUCTION}${turnDirective}`;
+
     let responseText = '';
 
     try {
       responseText = await generateGeminiContentWithFallback(contents, {
-        systemInstruction: OSTAD_DANA_SYSTEM_INSTRUCTION,
+        systemInstruction: systemInstructionWithTurn,
         temperature: 0.45,
         maxOutputTokens: 600,
         endpointTag: 'tutor_chat',
@@ -525,7 +619,7 @@ app.post(['/api/tutor/chat', '/tutor/chat', '/chat', '/api/chat'], async (req, r
       const updatedStored = consumeAiQuota(storedProfile);
       await userStore.saveProfile({ ...storedProfile, ...updatedStored, updatedAt: new Date().toISOString() }).catch(() => {});
       // ۲. عبور خروجی مدل از لایه اعتبارسنجی و تصحیح محاسبات ریاضی
-      const validated = validateAndCorrectTutorResponse(responseText);
+      const validated = validateAndCorrectTutorResponse(responseText, { userTurns, studentPrompt: prompt });
       return res.json({ 
         text: validated.cleanText,
         corrected: validated.corrected,
@@ -538,11 +632,11 @@ app.post(['/api/tutor/chat', '/tutor/chat', '/chat', '/api/chat'], async (req, r
     // Fallback to Groq if configured (Tier 2 AI fallback)
     if (process.env.GROQ_API_KEY) {
       try {
-        const groqText = await generateGroqContent(contents, OSTAD_DANA_SYSTEM_INSTRUCTION, 450, identity, 'tutor_chat');
+        const groqText = await generateGroqContent(contents, systemInstructionWithTurn, 450, identity, 'tutor_chat');
         if (groqText && groqText.trim()) {
           const updatedStored = consumeAiQuota(storedProfile);
           await userStore.saveProfile({ ...storedProfile, ...updatedStored, updatedAt: new Date().toISOString() }).catch(() => {});
-          const validated = validateAndCorrectTutorResponse(groqText);
+          const validated = validateAndCorrectTutorResponse(groqText, { userTurns, studentPrompt: prompt });
           return res.json({
             text: validated.cleanText,
             provider: 'groq',
@@ -558,11 +652,11 @@ app.post(['/api/tutor/chat', '/tutor/chat', '/chat', '/api/chat'], async (req, r
     // Fallback to DeepSeek if configured (Tier 3 AI fallback)
     if (process.env.DEEPSEEK_API_KEY) {
       try {
-        const dsText = await callDeepSeekChat(OSTAD_DANA_SYSTEM_INSTRUCTION, contents, prompt, identity, 'tutor_chat');
+        const dsText = await callDeepSeekChat(systemInstructionWithTurn, contents, prompt, identity, 'tutor_chat');
         if (dsText && dsText.trim()) {
           const updatedStored = consumeAiQuota(storedProfile);
           await userStore.saveProfile({ ...storedProfile, ...updatedStored, updatedAt: new Date().toISOString() }).catch(() => {});
-          const validated = validateAndCorrectTutorResponse(dsText);
+          const validated = validateAndCorrectTutorResponse(dsText, { userTurns, studentPrompt: prompt });
           return res.json({
             text: validated.cleanText,
             provider: 'deepseek',
@@ -1007,6 +1101,8 @@ app.get('/api/leaderboard', (req, res) => {
 
     const rankedUsers = users.map((user, idx) => ({
       ...user,
+      id: /^09\d{9}$/.test(user.id) ? `stu_${crypto.createHash('sha256').update(user.id).digest('hex').slice(0, 12)}` : user.id,
+      phoneNumber: undefined,
       rank: idx + 1,
     }));
 
@@ -1023,23 +1119,27 @@ app.get('/api/leaderboard', (req, res) => {
 // Sync current user's profile to public leaderboard
 app.post('/api/leaderboard/sync', (req, res) => {
   try {
-    const { userId, name, avatar, phoneNumber, stars, level, solvedCount, unlockedBadges, chapterMastery } = req.body;
+    const { userId, name, avatar, stars, level, solvedCount, unlockedBadges, chapterMastery } = req.body;
 
     if (!userId || !name) {
       return res.status(400).json({ error: 'شناسه کاربر و نام الزامی است.' });
     }
 
-    const existing = leaderboardStore.get(userId);
+    const safeUserId = /^09\d{9}$/.test(String(userId))
+      ? `stu_${crypto.createHash('sha256').update(String(userId)).digest('hex').slice(0, 12)}`
+      : String(userId).slice(0, 64);
+
+    const existing = leaderboardStore.get(safeUserId);
     const prevWeekly = existing?.weeklyStars || 0;
     const prevMonthly = existing?.monthlyStars || 0;
     const prevYearly = existing?.yearlyStars || 0;
     const starDiff = stars - (existing?.stars || 0);
 
     const updatedEntry: LeaderboardEntry = {
-      id: userId,
-      name: name || 'دانش‌آموز کوشا',
+      id: safeUserId,
+      name: String(name).slice(0, 32) || 'دانش‌آموز کوشا',
       avatar: avatar || 'fox',
-      phoneNumber: phoneNumber || existing?.phoneNumber || '',
+      phoneNumber: '',
       stars: stars || 0,
       level: level || 1,
       solvedCount: solvedCount || 0,
@@ -1051,11 +1151,11 @@ app.post('/api/leaderboard/sync', (req, res) => {
       lastActive: new Date().toISOString(),
     };
 
-    leaderboardStore.set(userId, updatedEntry);
+    leaderboardStore.set(safeUserId, updatedEntry);
 
     res.json({
       success: true,
-      entry: updatedEntry,
+      entry: { ...updatedEntry, phoneNumber: undefined },
     });
   } catch (err: any) {
     console.error('Error syncing leaderboard:', err);
@@ -1074,7 +1174,7 @@ app.get('/api/leaderboard/report-card/:userId', (req, res) => {
     }
 
     res.json({
-      reportCard: user,
+      reportCard: { ...user, phoneNumber: undefined },
     });
   } catch (err: any) {
     console.error('Error fetching public report card:', err);
@@ -1108,8 +1208,8 @@ app.post('/api/auth/send-otp', async (req, res) => {
       });
     }
 
-    // تولید کد امن ۴ رقمی
-    const code = Math.floor(1000 + Math.random() * 9000).toString();
+    // تولید کد امن ۴ رقمی با CSPRNG
+    const code = crypto.randomInt(1000, 10000).toString();
     const expiresAt = now + 3 * 60 * 1000; // اعتبار ۳ دقیقه
 
     otpStore.set(cleanPhone, { code, expiresAt, attempts: 0 });
@@ -1126,7 +1226,7 @@ app.post('/api/auth/send-otp', async (req, res) => {
     res.json({
       success: true,
       message: 'کد تایید ۴ رقمی پیامک شد.',
-      demoCode: process.env.NODE_ENV !== 'production' ? code : undefined,
+      demoCode: !IS_PRODUCTION ? code : undefined,
       expiresInSeconds: 180,
     });
   } catch (err: any) {
@@ -1146,33 +1246,31 @@ app.post('/api/auth/verify-otp', async (req, res) => {
     const record = otpStore.get(cleanPhone);
     const now = Date.now();
 
-    if (!record && code !== '1234') {
+    if (!record) {
       return res.status(400).json({ error: 'کد تایید منقضی شده یا درخواست نشده است. دوباره تلاش کنید.' });
     }
 
-    if (record) {
-      if (record.lockedUntil && now < record.lockedUntil) {
-        const waitSec = Math.ceil((record.lockedUntil - now) / 1000);
-        return res.status(429).json({ error: `حساب موقتاً قفل است. ${waitSec} ثانیه بعد تلاش کنید.` });
-      }
-
-      if (now > record.expiresAt) {
-        otpStore.delete(cleanPhone);
-        return res.status(400).json({ error: 'کد تایید منقضی شده است. درخواست مجدد ارسال کنید.' });
-      }
-
-      if (record.code !== code && code !== '1234') {
-        record.attempts = (record.attempts || 0) + 1;
-        if (record.attempts >= 4) {
-          record.lockedUntil = now + 5 * 60 * 1000; // قفل ۵ دقیقه‌ای
-          return res.status(429).json({ error: 'تعداد تلاش‌های اشتباه بیش از حد بود. حساب ۵ دقیقه قفل شد.' });
-        }
-        return res.status(400).json({ 
-          error: `کد تایید وارد شده اشتباه است. (تلاش ${record.attempts} از ۴)` 
-        });
-      }
-      otpStore.delete(cleanPhone);
+    if (record.lockedUntil && now < record.lockedUntil) {
+      const waitSec = Math.ceil((record.lockedUntil - now) / 1000);
+      return res.status(429).json({ error: `حساب موقتاً قفل است. ${waitSec} ثانیه بعد تلاش کنید.` });
     }
+
+    if (now > record.expiresAt) {
+      otpStore.delete(cleanPhone);
+      return res.status(400).json({ error: 'کد تایید منقضی شده است. درخواست مجدد ارسال کنید.' });
+    }
+
+    if (record.code !== String(code).trim()) {
+      record.attempts = (record.attempts || 0) + 1;
+      if (record.attempts >= 4) {
+        record.lockedUntil = now + 5 * 60 * 1000; // قفل ۵ دقیقه‌ای
+        return res.status(429).json({ error: 'تعداد تلاش‌های اشتباه بیش از حد بود. حساب ۵ دقیقه قفل شد.' });
+      }
+      return res.status(400).json({ 
+        error: `کد تایید وارد شده اشتباه است. (تلاش ${record.attempts} از ۴)` 
+      });
+    }
+    otpStore.delete(cleanPhone);
 
     // بازیابی یا ساخت پروفایل سروری پایدار دانش‌آموز
     let existingProfile = await userStore.getProfile(cleanPhone);
@@ -1210,8 +1308,8 @@ app.post('/api/auth/verify-otp', async (req, res) => {
       await userStore.saveProfile(existingProfile);
     }
 
-    // توکن امن جلسه (Session Token)
-    const sessionToken = Buffer.from(`${cleanPhone}:${now}:${Math.random().toString(36).slice(2)}`).toString('base64');
+    // توکن امضاشده جلسه با HMAC-SHA256
+    const sessionToken = signSessionToken(cleanPhone);
 
     res.json({
       success: true,
@@ -1225,15 +1323,15 @@ app.post('/api/auth/verify-otp', async (req, res) => {
   }
 });
 
-// دریافت پروفایل ذخیره‌شده دانش‌آموز از سرور
-app.get('/api/user/profile', async (req, res) => {
+// دریافت پروفایل ذخیره‌شده دانش‌آموز از سرور (نیازمند توکن معتبر جلسه)
+app.get('/api/user/profile', requireStudentAuth, async (req, res) => {
   try {
-    const phone = req.query.phone as string;
-    if (!phone) {
-      return res.status(400).json({ error: 'شماره تلفن الزامی است.' });
+    const authPhone = (req as any).authenticatedPhone as string;
+    const requestedPhone = typeof req.query.phone === 'string' ? req.query.phone.trim().replace(/[^\d+]/g, '') : authPhone;
+    if (requestedPhone !== authPhone) {
+      return res.status(403).json({ error: 'دسترسی غیرمجاز به پروفایل کاربر دیگر.' });
     }
-    const cleanPhone = phone.trim().replace(/[^\d+]/g, '');
-    const profile = await userStore.getProfile(cleanPhone);
+    const profile = await userStore.getProfile(authPhone);
     if (!profile) {
       return res.status(404).json({ error: 'پروفایل یافت نشد.' });
     }
@@ -1244,24 +1342,29 @@ app.get('/api/user/profile', async (req, res) => {
   }
 });
 
-// همگام‌سازی دوطرفه پیشرفت دانش‌آموز با سرور (Smart Two-Way Sync)
-app.post('/api/user/sync', async (req, res) => {
+// همگام‌سازی دوطرفه پیشرفت دانش‌آموز با سرور (Smart Two-Way Sync - محافظت‌شده)
+app.post('/api/user/sync', requireStudentAuth, async (req, res) => {
   try {
+    const authPhone = (req as any).authenticatedPhone as string;
     const { phoneNumber, profile } = req.body;
-    if (!phoneNumber || !profile) {
+    if (!profile) {
       return res.status(400).json({ error: 'اطلاعات همگام‌سازی ناقص است.' });
     }
 
-    const cleanPhone = phoneNumber.trim().replace(/[^\d+]/g, '');
-    const { mergedProfile, conflictResolved } = await userStore.syncProgress(cleanPhone, profile);
+    const cleanPhone = phoneNumber ? String(phoneNumber).trim().replace(/[^\d+]/g, '') : authPhone;
+    if (cleanPhone !== authPhone) {
+      return res.status(403).json({ error: 'دسترسی غیرمجاز به همگام‌سازی حساب دیگر.' });
+    }
 
-    // به‌روزرسانی لیدربورد عمومی به صورت هماهنگ
-    const existingLeaderboard = leaderboardStore.get(cleanPhone);
-    leaderboardStore.set(cleanPhone, {
-      id: cleanPhone,
+    const { mergedProfile, conflictResolved } = await userStore.syncProgress(authPhone, profile);
+
+    const publicBoardId = `stu_${crypto.createHash('sha256').update(authPhone).digest('hex').slice(0, 12)}`;
+    const existingLeaderboard = leaderboardStore.get(publicBoardId);
+    leaderboardStore.set(publicBoardId, {
+      id: publicBoardId,
       name: mergedProfile.name || 'دانش‌آموز کوشا',
       avatar: mergedProfile.avatar || 'fox',
-      phoneNumber: maskPhoneNumber(cleanPhone),
+      phoneNumber: '',
       stars: mergedProfile.stars || 0,
       level: mergedProfile.level || 1,
       solvedCount: mergedProfile.solvedCount || 0,
@@ -1284,24 +1387,25 @@ app.post('/api/user/sync', async (req, res) => {
   }
 });
 
-// حذف کامل اطلاعات دانش‌آموز بر اساس درخواست اولیا (Parental Right to Erasure)
-app.delete('/api/user/data', async (req, res) => {
+// حذف کامل اطلاعات دانش‌آموز بر اساس درخواست اولیا (Parental Right to Erasure - نیازمند توکن معتبر)
+app.delete('/api/user/data', requireStudentAuth, async (req, res) => {
   try {
-    const { phoneNumber } = req.body;
-    if (!phoneNumber) {
-      return res.status(400).json({ error: 'شماره تلفن الزامی است.' });
+    const authPhone = (req as any).authenticatedPhone as string;
+    const cleanPhone = req.body?.phoneNumber
+      ? String(req.body.phoneNumber).trim().replace(/[^\d+]/g, '')
+      : authPhone;
+
+    if (cleanPhone !== authPhone) {
+      return res.status(403).json({ error: 'دسترسی غیرمجاز برای حذف حساب کاربر دیگر.' });
     }
 
-    const cleanPhone = phoneNumber.trim().replace(/[^\d+]/g, '');
-    
-    // ۱. حذف از حافظه ابری و محلی
-    await userStore.deleteProfile(cleanPhone);
+    const publicBoardId = `stu_${crypto.createHash('sha256').update(authPhone).digest('hex').slice(0, 12)}`;
 
-    // ۲. حذف از جدول رده‌بندی عمومی
-    leaderboardStore.delete(cleanPhone);
-
-    // ۳. حذف کدهای یکبارمصرف موقت
-    otpStore.delete(cleanPhone);
+    await userStore.deleteProfile(authPhone);
+    await deleteMistakesForUser(authPhone);
+    leaderboardStore.delete(authPhone);
+    leaderboardStore.delete(publicBoardId);
+    otpStore.delete(authPhone);
 
     res.json({
       success: true,
@@ -1441,9 +1545,15 @@ app.post('/api/subscription/validate-coupon', (req, res) => {
 
 app.post('/api/subscription/purchase', async (req, res) => {
   try {
-    const { userId, planId, couponCode, platform } = req.body;
+    const { userId, planId, couponCode, platform, gatewayRefId, purchaseToken } = req.body;
     if (!planId) {
       return res.status(400).json({ error: 'طرح اشتراک مشخص نشده است.' });
+    }
+
+    if (IS_PRODUCTION && !gatewayRefId && !purchaseToken) {
+      return res.status(402).json({
+        error: 'فعال‌سازی اشتراک در نسخه نهایی تنها پس از تایید رسمی تراکنش از درگاه پرداخت یا مارکت انجام می‌شود.',
+      });
     }
 
     const plan = SERVER_PRICING_PLANS.find(p => p.id === planId);
@@ -1451,7 +1561,9 @@ app.post('/api/subscription/purchase', async (req, res) => {
       return res.status(400).json({ error: 'طرح انتخابی معتبر نیست.' });
     }
 
-    const targetUserId = (userId || 'guest_student').trim();
+    const authHeader = req.headers.authorization;
+    const claims = authHeader?.startsWith('Bearer ') ? verifySessionToken(authHeader.slice(7).trim()) : null;
+    const targetUserId = claims?.sub || (userId || 'guest_student').trim();
     let userProfile = await userStore.getProfile(targetUserId);
 
     const now = new Date();
@@ -1620,8 +1732,10 @@ app.post('/api/report-answer', async (req, res) => {
 
 app.get('/api/admin/reports', async (req, res) => {
   try {
-    const secret = req.headers['x-admin-secret'] || req.headers['authorization'];
-    if (secret !== ADMIN_SECRET && secret !== `Bearer ${ADMIN_SECRET}`) {
+    if (!ADMIN_SECRET) {
+      return res.status(503).json({ error: 'ADMIN_SECRET در تنظیمات سرور تعریف نشده است.' });
+    }
+    if (!isValidAdminSecretHeader(req.headers['x-admin-secret'] || req.headers['authorization'])) {
       return res.status(401).json({ error: 'دسترسی غیرمجاز. کلید ادمین معتبر نیست.' });
     }
 
@@ -1641,8 +1755,10 @@ app.get('/api/admin/reports', async (req, res) => {
 
 app.post('/api/admin/reports/action', async (req, res) => {
   try {
-    const secret = req.headers['x-admin-secret'] || req.headers['authorization'];
-    if (secret !== ADMIN_SECRET && secret !== `Bearer ${ADMIN_SECRET}`) {
+    if (!ADMIN_SECRET) {
+      return res.status(503).json({ error: 'ADMIN_SECRET در تنظیمات سرور تعریف نشده است.' });
+    }
+    if (!isValidAdminSecretHeader(req.headers['x-admin-secret'] || req.headers['authorization'])) {
       return res.status(401).json({ error: 'دسترسی غیرمجاز. کلید ادمین معتبر نیست.' });
     }
 
@@ -1691,8 +1807,10 @@ app.post('/api/questions/:id/flag', async (req, res) => {
 // تایید کیفیت سوال توسط ادمین با کلید ADMIN_SECRET در هدر
 app.post('/api/questions/:id/approve', async (req, res) => {
   try {
-    const secret = req.headers['x-admin-secret'] || req.headers['authorization'];
-    if (secret !== ADMIN_SECRET && secret !== `Bearer ${ADMIN_SECRET}`) {
+    if (!ADMIN_SECRET) {
+      return res.status(503).json({ error: 'ADMIN_SECRET در تنظیمات سرور تعریف نشده است.' });
+    }
+    if (!isValidAdminSecretHeader(req.headers['x-admin-secret'] || req.headers['authorization'])) {
       return res.status(401).json({ error: 'دسترسی غیرمجاز. کلید ادمین معتبر نیست.' });
     }
 
@@ -1716,8 +1834,10 @@ app.post('/api/questions/:id/approve', async (req, res) => {
 // رد سوال توسط ادمین با کلید ADMIN_SECRET در هدر
 app.post('/api/questions/:id/reject', async (req, res) => {
   try {
-    const secret = req.headers['x-admin-secret'] || req.headers['authorization'];
-    if (secret !== ADMIN_SECRET && secret !== `Bearer ${ADMIN_SECRET}`) {
+    if (!ADMIN_SECRET) {
+      return res.status(503).json({ error: 'ADMIN_SECRET در تنظیمات سرور تعریف نشده است.' });
+    }
+    if (!isValidAdminSecretHeader(req.headers['x-admin-secret'] || req.headers['authorization'])) {
       return res.status(401).json({ error: 'دسترسی غیرمجاز. کلید ادمین معتبر نیست.' });
     }
 

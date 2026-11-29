@@ -160,22 +160,15 @@ export class MemoryOrKvUserStore implements IUserStore {
       }
     }
 
-    // ادغام وضعیت اشتراک و دسترسی VIP
-    let mergedSubscription = existing.subscription || clientProfile.subscription;
-    if (existing.subscription && clientProfile.subscription) {
-      const existingVip = existing.subscription.isVip;
-      const clientVip = clientProfile.subscription.isVip;
-      if (existingVip && !clientVip) {
-        mergedSubscription = existing.subscription;
-      } else if (!existingVip && clientVip) {
-        mergedSubscription = clientProfile.subscription;
-      } else {
-        // هر دو دارای اشتراک هستند، انقضای بیشتر انتخاب می‌شود
-        const eExp = existing.subscription.expiresAt ? new Date(existing.subscription.expiresAt).getTime() : 0;
-        const cExp = clientProfile.subscription.expiresAt ? new Date(clientProfile.subscription.expiresAt).getTime() : 0;
-        mergedSubscription = eExp >= cExp ? existing.subscription : clientProfile.subscription;
-      }
-    }
+    // وضعیت اشتراک همیشه فقط از سرور مدیریت می‌شود (جلوگیری از تغییر دستی در کلاینت)
+    const mergedSubscription = existing.subscription || {
+      plan: 'free',
+      isVip: false,
+      expiresAt: null,
+      extraAiQuestions: 0,
+      dailyAiUsed: 0,
+      lastAiDate: nowIso.slice(0, 10),
+    };
 
     const mergedProfile: StoredUserProfile = {
       ...existing,

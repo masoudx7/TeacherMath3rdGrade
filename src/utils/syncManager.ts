@@ -5,13 +5,16 @@
 
 import { StudentProfile } from '../types';
 import { apiUrl } from './apiConfig';
+import { getAuthHeaders, getSessionToken } from './authSession';
 
-const STORAGE_KEY = 'math_tutor_3rd_profile_v3';
-const TOKEN_KEY = 'math_tutor_auth_token';
+const STORAGE_KEY = 'math_tutor_3rd_profile_v4';
 
 export async function fetchServerProfile(phoneNumber: string): Promise<StudentProfile | null> {
+  if (!getSessionToken()) return null;
   try {
-    const res = await fetch(apiUrl(`/api/user/profile?phone=${encodeURIComponent(phoneNumber)}`));
+    const res = await fetch(apiUrl(`/api/user/profile?phone=${encodeURIComponent(phoneNumber)}`), {
+      headers: getAuthHeaders(),
+    });
     if (!res.ok) return null;
     const data = await res.json();
     return data.profile || null;
@@ -22,14 +25,14 @@ export async function fetchServerProfile(phoneNumber: string): Promise<StudentPr
 }
 
 export async function syncProgressToServer(profile: StudentProfile): Promise<StudentProfile> {
-  if (!profile.phoneNumber || !profile.isLoggedIn) {
+  if (!profile.phoneNumber || !profile.isLoggedIn || !getSessionToken()) {
     return profile;
   }
 
   try {
     const res = await fetch(apiUrl('/api/user/sync'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         phoneNumber: profile.phoneNumber,
         profile: profile,
@@ -39,7 +42,6 @@ export async function syncProgressToServer(profile: StudentProfile): Promise<Stu
     if (res.ok) {
       const data = await res.json();
       if (data && data.mergedProfile) {
-        // بروزرسانی حافظه محلی با نسخه ادغام‌شده سرور
         const merged = { ...profile, ...data.mergedProfile };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
         return merged;

@@ -24,6 +24,7 @@ import { fetchServerProfile, syncProgressToServer } from './utils/syncManager';
 import { syncAndGrowOfflineQuestionBank } from './hooks/useQuestionBank';
 import { getLocalDateKey } from './utils/dailyExercises';
 import { initCapacitorBridge } from './utils/capacitorBridge';
+import { setSessionToken, clearSessionToken } from './utils/authSession';
 
 const STORAGE_KEY = 'math_tutor_3rd_profile_v4';
 const ACCOUNTS_STORAGE_KEY = 'math_tutor_accounts_map_v1';
@@ -246,7 +247,10 @@ export default function App() {
     });
   };
 
-  const handleLoginSuccess = async (phoneNumber: string, name?: string, serverProfile?: any) => {
+  const handleLoginSuccess = async (phoneNumber: string, name?: string, serverProfile?: any, token?: string) => {
+    if (token) {
+      setSessionToken(token);
+    }
     const syncConsentFromRemote = (remoteData?: any) => {
       if (remoteData?.parentalConsentAccepted) {
         try {
@@ -346,7 +350,8 @@ export default function App() {
     suppressNextCelebrationRef.current = true;
     setProfile(resetProfile);
 
-    // 3. Clear session storage
+    // 3. Clear session token & active local storage
+    clearSessionToken();
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(resetProfile));
     } catch (e) {

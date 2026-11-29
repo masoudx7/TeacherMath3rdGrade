@@ -4,6 +4,7 @@ import { LeaderboardUser, StudentProfile, TimeFrame } from '../types';
 import { PublicReportCardModal } from './PublicReportCardModal';
 import { playSound } from '../utils/sound';
 import { apiUrl } from '../utils/apiConfig';
+import { getAuthHeaders } from '../utils/authSession';
 
 interface LeaderboardProps {
   currentProfile: StudentProfile;
@@ -52,16 +53,15 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentProfile, soundE
     playSound('click', soundEnabled);
 
     try {
-      const userId = currentProfile.phoneNumber || `user_${currentProfile.name.replace(/\s+/g, '_')}`;
+      const userId = `user_${(currentProfile.name || 'student').replace(/\s+/g, '_')}`;
 
       const res = await fetch(apiUrl('/api/leaderboard/sync'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           userId,
           name: currentProfile.name,
           avatar: currentProfile.avatar,
-          phoneNumber: currentProfile.phoneNumber,
           stars: currentProfile.stars,
           level: currentProfile.level,
           solvedCount: currentProfile.solvedCount,

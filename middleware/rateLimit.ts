@@ -65,10 +65,18 @@ export async function checkRateLimit(
   const kv = await getSafeKv();
   if (kv && typeof kv.incr === 'function') {
     try {
-      const current = await kv.incr(key);
-
-      if (current === 1 && typeof kv.expire === 'function') {
-        await kv.expire(key, windowSeconds);
+      let current: number;
+      if (typeof kv.pipeline === 'function') {
+        const pipe = kv.pipeline();
+        pipe.incr(key);
+        pipe.expire(key, windowSeconds, 'NX');
+        const results = await pipe.exec();
+        current = Number(results?.[0] ?? 1);
+      } else {
+        current = await kv.incr(key);
+        if (current === 1 && typeof kv.expire === 'function') {
+          await kv.expire(key, windowSeconds);
+        }
       }
 
       const remaining = Math.max(0, limit - current);
@@ -128,6 +136,7 @@ export function createServerlessRateLimiter(options: RateLimitOptions = {}) {
     }
 
     const clientIp =
+      (req.headers['x-vercel-forwarded-for'] as string)?.split(',')[0]?.trim() ||
       (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
       req.socket.remoteAddress ||
       'anonymous-ip';

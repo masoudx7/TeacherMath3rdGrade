@@ -81,13 +81,37 @@ jobs:
           VITE_API_BASE_URL: ${{ inputs.api_base_url || vars.VITE_API_BASE_URL || '' }}
         run: bun run build
 
-      - name: Sync Capacitor Android & Build APK
+      - name: Sync Capacitor Android & Build APK/AAB
+        id: android_build
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           npx cap sync android
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-          test -f app/build/outputs/apk/debug/app-debug.apk
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "Building signed Release APK & AAB..."
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.jks
+            export ANDROID_KEYSTORE_PATH="$(pwd)/release.jks"
+            ./gradlew assembleRelease bundleRelease --no-daemon
+            rm -f release.jks
+            APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+            AAB_PATH="android/app/build/outputs/bundle/release/app-release.aab"
+            test -f "../$APK_PATH"
+            test -f "../$AAB_PATH"
+            echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+            echo "aab_path=$AAB_PATH" >> "$GITHUB_OUTPUT"
+          else
+            echo "ANDROID_KEYSTORE_* secrets not set; building Debug APK fallback..."
+            ./gradlew assembleDebug --no-daemon
+            APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
+            test -f "../$APK_PATH"
+            echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+            echo "aab_path=" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Resolve version & package release artifacts
         id: package
@@ -97,6 +121,8 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           INPUT_TAG: ${{ inputs.tag }}
           RUN_NUMBER: ${{ github.run_number }}
+          BUILT_APK_PATH: ${{ steps.android_build.outputs.apk_path }}
+          BUILT_AAB_PATH: ${{ steps.android_build.outputs.aab_path }}
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_TAG" ]; then
             TAG="$INPUT_TAG"
@@ -113,14 +139,21 @@ jobs:
 
           ARCHIVE_NAME="ostad-dana-${TAG}.tar.gz"
           APK_NAME="ostad-dana-${TAG}.apk"
+          AAB_NAME=""
 
           tar -czf "$ARCHIVE_NAME" dist package.json .env.example metadata.json
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+          cp "$BUILT_APK_PATH" "$APK_NAME"
+
+          if [ -n "$BUILT_AAB_PATH" ] && [ -f "$BUILT_AAB_PATH" ]; then
+            AAB_NAME="ostad-dana-${TAG}.aab"
+            cp "$BUILT_AAB_PATH" "$AAB_NAME"
+          fi
 
           {
             echo "tag=$TAG"
             echo "archive=$ARCHIVE_NAME"
             echo "apk=$APK_NAME"
+            echo "aab=$AAB_NAME"
           } >> "$GITHUB_OUTPUT"
 
       - name: Upload Android APK Artifact
@@ -136,13 +169,19 @@ jobs:
           TAG: ${{ steps.package.outputs.tag }}
           ARCHIVE: ${{ steps.package.outputs.archive }}
           APK: ${{ steps.package.outputs.apk }}
+          AAB: ${{ steps.package.outputs.aab }}
           EVENT_NAME: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           INPUT_PRERELEASE: ${{ inputs.prerelease }}
           TARGET_SHA: ${{ github.sha }}
         run: |
+          FILES=("$ARCHIVE" "$APK")
+          if [ -n "$AAB" ] && [ -f "$AAB" ]; then
+            FILES+=("$AAB")
+          fi
+
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ARCHIVE" "$APK" --clobber
+            gh release upload "$TAG" "${FILES[@]}" --clobber
             exit 0
           fi
 
@@ -158,4 +197,4 @@ jobs:
             FLAGS+=(--prerelease)
           fi
 
-          gh release create "$TAG" "$ARCHIVE" "$APK" "${FLAGS[@]}"
+          gh release create "$TAG" "${FILES[@]}" "${FLAGS[@]}"

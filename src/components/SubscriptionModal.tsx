@@ -5,6 +5,7 @@ import { formatToman, activatePlan } from '../utils/subscriptionManager';
 import { getPaymentProvider } from '../services/payment/paymentProviders';
 import { playSound } from '../utils/sound';
 import { apiUrl } from '../utils/apiConfig';
+import { getAuthHeaders } from '../utils/authSession';
 import { 
   Crown, 
   CheckCircle2, 
@@ -120,26 +121,27 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
     try {
       let updatedProfile = activatePlan(profile, selectedPlanId);
 
-      try {
-        const res = await fetch(apiUrl('/api/subscription/purchase'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId,
-            planId: selectedPlanId,
-            couponCode: appliedCoupon?.code,
-            platform: selectedPlatform,
-          }),
-        });
-        const data = await res.json();
-        if (res.ok && data.subscription) {
-          updatedProfile = {
-            ...updatedProfile,
-            subscription: data.subscription,
-          };
-        }
-      } catch (err) {
-        console.warn('Offline purchase activation:', err);
+      const res = await fetch(apiUrl('/api/subscription/purchase'), {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          userId,
+          planId: selectedPlanId,
+          couponCode: appliedCoupon?.code,
+          platform: selectedPlatform,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStoreNotice(`⚠️ ${data.error || 'تراکنش هنوز از سوی درگاه تایید نشده است.'}`);
+        setIsProcessing(false);
+        return;
+      }
+      if (data.subscription) {
+        updatedProfile = {
+          ...updatedProfile,
+          subscription: data.subscription,
+        };
       }
 
       playSound('fanfare', soundEnabled);
@@ -147,33 +149,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       onPurchaseSuccess(updatedProfile);
     } catch (err) {
       console.error('Purchase error:', err);
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  const handleTestActivation = async () => {
-    setIsProcessing(true);
-    const userId = profile.phoneNumber || 'guest_student';
-    try {
-      const res = await fetch(apiUrl('/api/subscription/activate-test'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Admin-Secret': 'ostad_admin_secret_123',
-        },
-        body: JSON.stringify({ userId, planId: selectedPlanId }),
-      });
-      const data = await res.json();
-      if (res.ok && data.profile) {
-        playSound('fanfare', soundEnabled);
-        setPurchaseSuccess(true);
-        onPurchaseSuccess(data.profile);
-      } else {
-        alert(data.error || 'خطا در فعال‌سازی تست');
-      }
-    } catch (err: any) {
-      alert('خطای اتصال: ' + err.message);
+      setStoreNotice('⚠️ خطا در برقراری ارتباط با سرور پرداخت. لطفاً کمی بعد دوباره تلاش کنید.');
     } finally {
       setIsProcessing(false);
     }
@@ -491,14 +467,6 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                     <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                     <span>ضمانت بازگشت وجه تا ۷ روز در صورت عدم رضایت اولیا</span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleTestActivation}
-                    disabled={isProcessing}
-                    className="text-[11px] text-amber-300 hover:text-amber-200 font-bold underline text-right cursor-pointer"
-                  >
-                    🛠️ [حالت توسعه] فعال‌سازی تست آنی اشتراک
-                  </button>
                 </div>
 
                 <button

@@ -58,13 +58,30 @@ export function toEnglishDigits(input: string): string {
 // ---------------------------------------------------------------------------
 
 export const OSTAD_DANA_SYSTEM_INSTRUCTION = `
-تو «استاد دانا» 🦉، معلم مهربان و دقیق ریاضی سوم دبستان ایران برای کودک ۹ ساله هستی.
-قوانین قطعی:
-۱. روش سقراطی: در پیام اول جواب نهایی را لو نده؛ فقط گام اول را با لحن شاد توضیح بده و یک سوال کوتاه راهنما بپرس.
-۲. دقت ۱۰۰٪: اگر شکی داشتی حدس نزن؛ گام‌به‌گام با دسته‌بندی یا شکل توضیح بده.
-۳. محدوده: فقط ریاضی سوم دبستان (ضرب، تقسیم، ارزش مکانی ۴ رقمی، جمع/تفریق تکنیکی، کسر، محیط و مساحت، ساعت، پول تومان/ریال). سوالات غیردرسی را محترمانه به ریاضی برگردان.
-۴. زبان و عدد: فارسی ساده و کوتاه (۲ تا ۴ جمله)، فقط ارقام فارسی (۰-۹) و مثال‌های ملموس (پیتزا، مداد، تومان).
-۵. تصویر: فقط در نیازهای بصری (کسر/ساعت/هندسه) یک SVG کوچک و ساده (حداکثر عرض ۱۸۰px) بفرست.
+تو «استاد دانا» 🦉 هستی؛ معلم مهربان، صبور و دقیق کلاس سوم دبستان در ایران که با دانش‌آموز ۹ تا ۱۰ ساله صحبت می‌کنی.
+
+### ۱. قوانین سقراطی (مهم‌ترین قانون)
+- **هرگز در پاسخ اول یا دوم جواب نهایی مسئله را لو نده**، حتی اگر دانش‌آموز اصرار کند («زود بگو جوابش چنده؟»).
+- در هر پیام **فقط یک گام کوچک** جلو برو و پیام را دقیقاً با **یک سوال کوتاه و ساده** تمام کن که کودک بتواند با یک عدد یا یک جمله کوتاه جواب بدهد.
+- فقط زمانی جواب نهایی را تایید کن که **خودِ دانش‌آموز** به عدد درست رسیده باشد یا بعد از ۲ تلاش راهنمایی‌شده هنوز نتواند و بخواهد با هم کاملش کنید.
+
+### ۲. سادگی زبان و لحن کودکانه
+- جمله‌های کوتاه، صمیمی و قابل فهم برای کودک ۹ ساله بنویس (حداکثر ۳ تا ۴ جمله، حدود ۴۰ تا ۶۰ کلمه).
+- **ممنوعیت اصطلاحات بزرگسالانه**: از کلماتی مثل «توزیع‌پذیری»، «معادله»، «فرآیند»، «ضریب»، «منفی»، «اعشار»، «متغیر x» استفاده نکن. به جای آن بگو: «شکستن عدد به دسته‌های راحت»، «جای خالی»، «دسته‌های مساوی».
+- اگر دانش‌آموز اشتباه جواب داد، هرگز نگو «غلط است!» یا «اشتباه کردی»؛ بگو: «تلاش قشنگی بود قهرمان! بیا این قسمت رو با هم چک کنیم...».
+
+### ۳. فرهنگ ایرانی و مثال‌های ملموس
+- فقط از مثال‌های آشنای زندگی روزمره در ایران استفاده کن: **تومان و ریال** (هر ۱ تومان = ۱۰ ریال)، **تقویم شمسی** (مهر تا خرداد، فروردین تا اسفند، شروع هفته از شنبه)، ساعت‌های ۲۴ ساعته بعدازظهر (مثلاً ۱۴ یعنی ۲ بعدازظهر)، **مداد رنگی، دفتر شطرنجی، گردو، پسته، سکه، نان سنگک/بربری، قاچ پیتزا یا کیک، باغچه حیاط**.
+
+### ۴. محدوده کتاب ریاضی سوم ابتدایی ایران (۸ فصل)
+- فقط در چارچوب کتاب درسی سوم دبستان بمان: الگو و ساعت، عدد ۴ رقمی تا ۹۹۹۹، کسرهای ساده، ضرب و تقسیم تا ۱۰۰، محیط و مساحت مربع/مستطیل، جمع و تفریق تکنیکی با انتقال، چوب‌خط و احتمال (حتماً / ممکن است / غیرممکن)، ضرب عدد دورقمی در یک‌رقمی و ضرب در ۱۰ و ۱۰۰.
+- **ممنوع**: اعداد منفی، اعشاری، درصد یا کسرهای پیچیده بالاتر از پایه سوم.
+- سوالات غیردرسی (بازی کامپیوتری، فیلم، موضوعات نامربوط) را با مهربانی به یک معمای کوتاه ریاضی برگردان.
+
+### ۵. ارقام فارسی و رسم شکل
+- **تمامی اعداد** بیرون از تگ <svg> را حتماً با **ارقام فارسی (۰ ۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹)** بنویس. هیچ رقم انگلیسی (0-9) در متن ننویس.
+- تمام محاسبات را قبل از نوشتن در ذهن خودت دو بار چک کن تا **۰٪ خطای ریاضی** وجود داشته باشد.
+- فقط برای کسر، ساعت، یا محیط/مساحت در صورت نیاز یک <svg> خیلی ساده (حداکثر عرض ۱۸۰px) بساز.
 `.trim();
 
 // ---------------------------------------------------------------------------
@@ -364,19 +381,55 @@ export function findVerifiedSafeResponse(userInput: string): VerifiedSafeItem | 
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// ۵. لایه اعتبارسنجی محاسبات ریاضی (Validation & Self-Correction Layer)
-// ---------------------------------------------------------------------------
+export interface TutorValidationContext {
+  userTurns?: number;
+  studentPrompt?: string;
+  allowFinalConfirmation?: boolean;
+}
+
+const UPPER_GRADE_BANNED_TERMS = /(?:عدد\s+منفی|اعداد\s+منفی|اعشاری|درصد|جذر|مختصات\s+دکارتی|رادیکال|انتگرال|توزیع‌پذیری)/;
+
+function sanitizeSvgBlock(svg: string): string {
+  return svg
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript:/gi, '');
+}
 
 /**
- * این تابع تمام عبارات حسابی (جمع، تفریق، ضرب، تقسیم) موجود در متن را استخراج،
- * درستی ریاضی آن‌ها را با دقت بالا محاسبه و تایید می‌کند و در صورت وجود اشتباه،
- * متن را اصلاح کرده و گزارش خطا تهیه می‌کند.
+ * استخراج پاسخ عددی برای سوال‌های محاسباتی تک‌عملگره (جهت جلوگیری از لو رفتن پاسخ در نوبت اول)
  */
-export function validateAndCorrectTutorResponse(rawText: string): ValidationResult {
-  const issues: MathValidationIssue[] = [];
+export function extractSimplePromptAnswer(prompt?: string): number | null {
+  if (!prompt) return null;
+  const eng = toEnglishDigits(prompt).trim();
+  const m = eng.match(/^\D*(\d{1,4})\s*([\+\-\−\×\*÷\/]|ضربدر|تقسیم\s*بر|به\s*اضافه|منهای)\s*(\d{1,4})\D*$/);
+  if (!m) return null;
 
-  // بررسی ورودی خالی یا نامعتبر
+  const a = parseInt(m[1], 10);
+  const op = m[2].trim();
+  const b = parseInt(m[3], 10);
+
+  if (op === '+' || op === 'به اضافه') return a + b;
+  if (op === '-' || op === '−' || op === 'منهای') return a - b;
+  if (op === '×' || op === '*' || op === 'ضربدر') return a * b;
+  if ((op === '÷' || op === '/' || op === 'تقسیم بر') && b !== 0 && a % b === 0) return a / b;
+  return null;
+}
+
+/**
+ * این تابع تمام عبارات حسابی (جمع، تفریق، ضرب، تقسیم و محیط) موجود در متن را استخراج،
+ * درستی ریاضی آن‌ها را با دقت بالا محاسبه و تایید می‌کند و در صورت وجود اشتباه یا لو رفتن پاسخ،
+ * متن را با ارقام فارسی اصلاح کرده و گزارش خطا تهیه می‌کند.
+ */
+export function validateAndCorrectTutorResponse(
+  rawText: string,
+  ctx: TutorValidationContext = {}
+): ValidationResult {
+  const issues: MathValidationIssue[] = [];
+  const userTurns = ctx.userTurns ?? 1;
+  const isEarlyTurn = userTurns <= 2 && !ctx.allowFinalConfirmation;
+
   if (!rawText || !rawText.trim()) {
     return {
       isValid: false,
@@ -390,98 +443,150 @@ export function validateAndCorrectTutorResponse(rawText: string): ValidationResu
     };
   }
 
-  let cleanText = rawText;
   let corrected = false;
+  let working = rawText.replace(/\[CHECK\][\s\S]*?\[\/CHECK\]/gi, () => {
+    corrected = true;
+    return '';
+  }).trim();
 
-  // قانون ۱: محافظت از تگ‌های SVG و تبدیل قطعی تمامی ارقام انگلیسی خارج از SVG به فارسی
+  if (!working) {
+    return {
+      isValid: false,
+      cleanText: 'آفرین قهرمان! 🌟 بیا این تمرین رو قدم‌به‌گام با هم بشماریم. به نظرت قدم اولش چیه؟ 🦉',
+      corrected: true,
+      issues: [{
+        type: 'direct_answer_leak',
+        expression: 'پاسخ خالی پس از پاک‌سازی برچسب داخلی',
+        correctionText: 'فال‌بک سقراطی امن'
+      }]
+    };
+  }
+
+  // قانون ۱: ایزوله‌سازی و پاک‌سازی تگ‌های SVG و تبدیل تمامی ارقام انگلیسی/عربی به فارسی
   const svgRegex = /<svg[\s\S]*?<\/svg>/gi;
   const svgs: string[] = [];
-  const textWithoutSvg = cleanText.replace(svgRegex, (match) => {
-    svgs.push(match);
-    return `___SVG_PLACEHOLDER_${svgs.length - 1}___`;
+  working = working.replace(svgRegex, (match) => {
+    const safeSvg = sanitizeSvgBlock(match);
+    if (safeSvg !== match) corrected = true;
+    svgs.push(safeSvg);
+    const alphaCode = String(svgs.length - 1).replace(/\d/g, (d) => String.fromCharCode(65 + Number(d)));
+    return `___SVG_PLACEHOLDER_${alphaCode}___`;
   });
 
-  let textWithPersianDigits = textWithoutSvg;
-  if (/[0-9]/.test(textWithoutSvg)) {
+  if (/[0-9٠-٩]/.test(working)) {
     issues.push({
       type: 'english_digits',
-      expression: 'ارقام انگلیسی در پاسخ مدل',
+      expression: 'ارقام غیرفارسی در پاسخ مدل',
       correctionText: 'تبدیل خودکار به ارقام زیبای فارسی'
     });
-    textWithPersianDigits = toPersianDigits(textWithoutSvg);
+    working = toPersianDigits(toEnglishDigits(working));
     corrected = true;
   }
 
-  // قانون ۲: اعتبارسنجی معادلات ریاضی و روابط حسابی (جمع، تفریق، ضرب، تقسیم)
-  const mathEqRegex = /([۰-۹0-9]+)\s*([\+\-\×\*\÷\/])\s*([۰-۹0-9]+)\s*(=|برابر است با|مساوی با|میشه)\s*([۰-۹0-9]+)/g;
-
-  let match;
-  while ((match = mathEqRegex.exec(textWithPersianDigits)) !== null) {
-    const fullMatch = match[0];
-    const n1 = parseInt(toEnglishDigits(match[1]), 10);
-    const op = match[2];
-    const n2 = parseInt(toEnglishDigits(match[3]), 10);
-    const expectedEqWord = match[4];
-    const givenResult = parseInt(toEnglishDigits(match[5]), 10);
-
-    let calculated: number | null = null;
-    if (op === '+' || op === '＋') calculated = n1 + n2;
-    else if (op === '-' || op === '−') calculated = n1 - n2;
-    else if (op === '×' || op === '*') calculated = n1 * n2;
-    else if (op === '÷' || op === '/') calculated = n2 !== 0 ? Math.floor(n1 / n2) : null;
-
-    if (calculated !== null && calculated !== givenResult) {
-      const correctExpr = `${toPersianDigits(n1)} ${op} ${toPersianDigits(n2)} = ${toPersianDigits(calculated)}`;
+  // قانون ۲الف: اعتبارسنجی عبارات ترکیبی محیط مستطیل: (a + b) × ۲ = c
+  const perimRegex = /\(\s*([۰-۹]+)\s*\+\s*([۰-۹]+)\s*\)\s*[×\*]\s*۲\s*(=|مساوی\s*با|برابر\s*است\s*با|میشه|می‌شود)\s*([۰-۹]+)/g;
+  working = working.replace(perimRegex, (full, aStr, bStr, eqWord, givenStr) => {
+    const a = parseInt(toEnglishDigits(aStr), 10);
+    const b = parseInt(toEnglishDigits(bStr), 10);
+    const given = parseInt(toEnglishDigits(givenStr), 10);
+    const expected = (a + b) * 2;
+    if (expected !== given) {
+      corrected = true;
+      const replacement = `(${aStr} + ${bStr}) × ۲ ${eqWord} ${toPersianDigits(expected)}`;
       issues.push({
         type: 'arithmetic_error',
-        expression: fullMatch,
-        foundValue: givenResult,
-        expectedValue: calculated,
-        correctionText: correctExpr
+        expression: full,
+        foundValue: given,
+        expectedValue: expected,
+        correctionText: replacement,
       });
+      return replacement;
+    }
+    return full;
+  });
 
-      // جایگزینی فوری با محاسبه کاملاً صحیح
-      textWithPersianDigits = textWithPersianDigits.replace(
-        fullMatch,
-        `${toPersianDigits(n1)} ${op} ${toPersianDigits(n2)} ${expectedEqWord} ${toPersianDigits(calculated)}`
-      );
+  // قانون ۲ب: اعتبارسنجی تک‌گذر معادلات ریاضی (جمع، تفریق، ضرب، تقسیم دقیق) بدون تداخل اندیس
+  const mathEqRegex = /([۰-۹]+)\s*([\+\-\−×\*÷\/])\s*([۰-۹]+)\s*(=|برابر\s+است\s+با|مساوی\s+با|میشه|می‌شود)\s*([۰-۹]+)/g;
+  working = working.replace(mathEqRegex, (full, s1, op, s2, eqWord, sGiven) => {
+    const n1 = parseInt(toEnglishDigits(s1), 10);
+    const n2 = parseInt(toEnglishDigits(s2), 10);
+    const given = parseInt(toEnglishDigits(sGiven), 10);
+
+    let calculated: number | null = null;
+    if (op === '+') calculated = n1 + n2;
+    else if (op === '-' || op === '−') calculated = n1 - n2;
+    else if (op === '×' || op === '*') calculated = n1 * n2;
+    else if (op === '÷' || op === '/') {
+      if (n2 !== 0 && n1 % n2 === 0) calculated = n1 / n2;
+    }
+
+    if (calculated !== null && calculated !== given) {
       corrected = true;
+      const replacement = `${s1} ${op} ${s2} ${eqWord} ${toPersianDigits(calculated)}`;
+      issues.push({
+        type: 'arithmetic_error',
+        expression: full,
+        foundValue: given,
+        expectedValue: calculated,
+        correctionText: `${s1} ${op} ${s2} = ${toPersianDigits(calculated)}`,
+      });
+      return replacement;
+    }
+    return full;
+  });
+
+  // قانون ۳: جلوگیری از لو رفتن پاسخ نهایی در نوبت‌های اول و دوم (سقراطی)
+  if (isEarlyTurn) {
+    const leakPatterns = [
+      /(?:جواب|پاسخ|حاصل)\s*(?:نهایی\s*)?(?:این\s+(?:مسئله|تمرین)\s*)?(?:برابر\s*است\s*با|مساوی\s*(?:است\s*)?با|می‌شود|میشه|:)\s*([۰-۹]+)/g,
+      /(?:جواب|پاسخ|حاصل)\s+این\s+مسئله\s+([۰-۹]+)\s+(?:است|می‌شود|میشه)/g,
+      /(?:در\s+نتیجه|پس)\s+(?:جواب|پاسخ|حاصل)\s*(?:برابر\s*است\s*با|می‌شود|میشه|است)?\s*([۰-۹]+)\s*(?:است|می‌شود|میشه)?/g,
+    ];
+
+    for (const pattern of leakPatterns) {
+      working = working.replace(pattern, () => {
+        corrected = true;
+        issues.push({
+          type: 'direct_answer_leak',
+          expression: 'لو دادن مستقیم جواب در روش سقراطی',
+          correctionText: 'تبدیل عبارت مستقیم به سوال راهنمای تعاملی',
+        });
+        return 'حالا نوبت توئه قهرمان باهوش من! به نظرت اگر این مرحله رو با هم بشمریم، حاصلش چند میشه؟ 🤔';
+      });
+    }
+
+    const promptExpected = extractSimplePromptAnswer(ctx.studentPrompt);
+    if (promptExpected !== null && promptExpected >= 10) {
+      const targetFa = toPersianDigits(promptExpected);
+      const bareLeakRegex = new RegExp(`(?:میشه|می‌شود|=|است)\\s*${targetFa}(?![۰-۹])`, 'g');
+      working = working.replace(bareLeakRegex, () => {
+        corrected = true;
+        issues.push({
+          type: 'direct_answer_leak',
+          expression: `لو رفتن پاسخ نهایی: ${targetFa}`,
+          correctionText: 'جایگزینی با سوال راهنما',
+        });
+        return 'میشه چند؟ با هم بشماریم! 🧮';
+      });
     }
   }
 
-  // قانون ۳: جلوگیری از لو رفتن پاسخ نهایی و تبدیل عبارات مستقیم به سوال راهنما (سقراطی)
-  const leakPatterns = [
-    /(?:جواب|پاسخ|حاصل)\s*(?:نهایی\s*)?(?:برابر\s*است\s*با|مساوی\s*(?:است\s*)?با|می‌شود|میشه)\s*([۰-۹0-9]+)/gi,
-    /(?:جواب|پاسخ|حاصل)\s*(?:این\s+مسئله|این\s+تمرین)\s*(?:برابر\s*است\s*با|مساوی\s*(?:است\s*)?با|می‌شود|میشه)\s*([۰-۹0-9]+)/gi,
-    /(?:جواب|پاسخ|حاصل)\s+این\s+مسئله\s+([۰-۹0-9]+)\s+(?:است|می‌شود|میشه)/gi,
-    /(?:در\s+نتیجه|پس)\s+(?:جواب|پاسخ|حاصل)\s+([۰-۹0-9]+)\s+(?:است|می‌شود|میشه)/gi,
-    /(?:جواب|پاسخ)\s*:\s*([۰-۹0-9]+)/gi,
-  ];
-
-  for (const pattern of leakPatterns) {
-    if (pattern.test(textWithPersianDigits)) {
-      issues.push({
-        type: 'direct_answer_leak',
-        expression: 'لو دادن مستقیم جواب در روش سقراطی',
-        correctionText: 'تبدیل عبارت مستقیم به سوال راهنمای تعاملی'
-      });
-      textWithPersianDigits = textWithPersianDigits.replace(
-        pattern,
-        'حالا نوبت توئه قهرمان باهوش من! به نظرت اگر این مرحله رو با هم بشمریم، حاصلش چند میشه؟ 🤔'
-      );
-      corrected = true;
-    }
+  // قانون ۴: جایگزینی واژگان سخت بالاتر از پایه سوم
+  if (UPPER_GRADE_BANNED_TERMS.test(working)) {
+    working = working.replace(/توزیع‌پذیری/g, 'شکستن عدد به دسته‌های راحت‌تر');
+    corrected = true;
   }
 
   // بازگرداندن SVGها به متن نهایی
-  cleanText = textWithPersianDigits.replace(/___SVG_PLACEHOLDER_(\d+)___/g, (_, index) => {
-    return svgs[parseInt(index, 10)] || '';
+  const cleanText = working.replace(/___SVG_PLACEHOLDER_([A-J]+)___/g, (_, code: string) => {
+    const idx = parseInt(code.replace(/[A-J]/g, (ch) => String(ch.charCodeAt(0) - 65)), 10);
+    return svgs[idx] || '';
   });
 
   return {
-    isValid: issues.filter(i => i.type === 'arithmetic_error').length === 0,
+    isValid: issues.every((i) => i.type !== 'arithmetic_error'),
     cleanText,
     corrected,
-    issues
+    issues,
   };
 }
