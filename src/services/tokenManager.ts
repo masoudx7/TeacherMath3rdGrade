@@ -6,6 +6,7 @@
 import type { Request } from 'express';
 import { StudentProfile } from '../types';
 import { FREE_DAILY_AI_LIMIT, isUserVip } from '../utils/subscriptionManager';
+import { extractVerifiedUserFromRequest } from '../server/authMiddleware';
 
 export type AiProvider = 'gemini' | 'groq' | 'deepseek';
 export type AiEndpointTag =
@@ -19,8 +20,9 @@ export type AiEndpointTag =
 export interface ResolvedIdentity {
   userId: string | null;
   ip: string;
-  trackingKeys: string[]; // Enforces both userId (if present) and IP bucket
+  trackingKeys: string[]; // Enforces both verified userId (if present) and IP bucket
   primaryKey: string;
+  maskedKey: string;
 }
 
 export interface QuotaCheckResult {
@@ -197,7 +199,7 @@ class ServerTokenManager {
   }
 
   /**
-   * استخراج امن شناسه کاربر و IP جهت جلوگیری از دور زدن محدودیت روزانه
+   * استخراج امن شناسه تاییدشده کاربر (فقط از JWT معتبر) و IP جهت جلوگیری از جعل هویت و سرقت سهمیه VIP
    */
   resolveIdentity(req: Request): ResolvedIdentity {
     const forwarded = req.headers['x-forwarded-for'];
@@ -209,26 +211,20 @@ class ServerTokenManager {
 
     const cleanIp = sanitizeKeySegment(String(rawIp).trim());
 
-    const rawBodyUser =
-      (req.body && (req.body.userId || req.body.phoneNumber)) ||
-      (req.query && (req.query.userId as string)) ||
-      (req.headers['x-user-id'] as string) ||
-      '';
-
-    const trimmedUser = String(rawBodyUser).trim();
-    const isRealUser =
-      trimmedUser.length >= 3 &&
-      trimmedUser !== 'guest_student' &&
-      trimmedUser !== 'anonymous';
-
-    const cleanUser = isRealUser ? sanitizeKeySegment(trimmedUser) : null;
+    // Never trust unverified req.body.phoneNumber / req.body.userId / x-user-id for VIP identity
+    const verifiedUser = extractVerifiedUserFromRequest(req as any);
+    const cleanUser = verifiedUser ? sanitizeKeySegment(verifiedUser) : null;
     const trackingKeys = cleanUser ? [`u_${cleanUser}`, `ip_${cleanIp}`] : [`ip_${cleanIp}`];
+    const maskedKey = cleanUser
+      ? `u_${cleanUser.slice(0, 4)}***${cleanUser.slice(-4)}`
+      : `ip_${cleanIp.slice(0, 12)}`;
 
     return {
       userId: cleanUser,
       ip: cleanIp,
       trackingKeys,
       primaryKey: trackingKeys[0],
+      maskedKey,
     };
   }
 
@@ -333,7 +329,7 @@ class ServerTokenManager {
     if (!status.allowed) {
       this.globalStats.blockedRequests += 1;
       console.warn(
-        `[TokenManager] Blocked ${endpoint} for ${identity.primaryKey} reason=${status.reason} (${status.requestsUsed}/${status.dailyLimit} reqs, ${status.tokensUsedToday} toks)`
+        `[TokenManager] Blocked ${endpoint} for ${identity.maskedKey} reason=${status.reason} (${status.requestsUsed}/${status.dailyLimit} reqs, ${status.tokensUsedToday} toks)`
       );
       return status;
     }

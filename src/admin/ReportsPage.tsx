@@ -31,9 +31,7 @@ const ISSUE_TYPE_LABELS: Record<IssueType, { label: string; icon: string; colorC
 };
 
 export const ReportsPage: React.FC<ReportsPageProps> = ({ onClose }) => {
-  const [adminSecret, setAdminSecret] = useState<string>(() => {
-    return localStorage.getItem('ostad_admin_secret_key') || 'ostad_admin_2026';
-  });
+  const [adminSecret, setAdminSecret] = useState<string>('');
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [secretInput, setSecretInput] = useState<string>('');
   const [authError, setAuthError] = useState<string | null>(null);
@@ -71,7 +69,6 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onClose }) => {
       if (res.ok && data.success) {
         setIsAuthenticated(true);
         setReports(data.reports || []);
-        localStorage.setItem('ostad_admin_secret_key', secret);
       } else {
         setAuthError(data.error || 'خطا در دریافت اطلاعات ادمین');
         setIsAuthenticated(false);

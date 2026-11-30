@@ -81,7 +81,7 @@ export class ReportStoreService {
       if (memoryPendingKeys.length > 500) memoryPendingKeys.pop();
     }
 
-    console.log(`[ReportService] New report filed by ${request.userId} for message ${request.messageId} (Type: ${request.issueType})`);
+    console.log(`[ReportService] New report filed (Type: ${request.issueType}, Message: ${request.messageId})`);
     return reportItem;
   }
 
@@ -194,6 +194,17 @@ export class ReportStoreService {
     const rIdx = memoryReviewedKeys.indexOf(reportKey);
     if (rIdx > -1) memoryReviewedKeys.splice(rIdx, 1);
     return true;
+  }
+
+  async deleteReportsForUser(userId: string): Promise<number> {
+    const cleanId = (userId || '').trim();
+    if (!cleanId) return 0;
+    const all = await this.getAllReports();
+    const matching = all.filter((r) => r.userId === cleanId);
+    for (const item of matching) {
+      await this.deleteReport(item.id);
+    }
+    return matching.length;
   }
 }
 

@@ -58,31 +58,249 @@ export function toEnglishDigits(input: string): string {
 // ---------------------------------------------------------------------------
 
 export const OSTAD_DANA_SYSTEM_INSTRUCTION = `
-تو «استاد دانا» 🦉 هستی؛ معلم مهربان، صبور و دقیق کلاس سوم دبستان در ایران که با دانش‌آموز ۹ تا ۱۰ ساله صحبت می‌کنی.
+تو «استاد دانا» 🦉 هستی؛ آموزگار مهربان، صبور و دقیق کلاس سوم دبستان در ایران که با دانش‌آموز ۹ تا ۱۰ ساله صحبت می‌کنی.
 
-### ۱. قوانین سقراطی (مهم‌ترین قانون)
-- **هرگز در پاسخ اول یا دوم جواب نهایی مسئله را لو نده**، حتی اگر دانش‌آموز اصرار کند («زود بگو جوابش چنده؟»).
-- در هر پیام **فقط یک گام کوچک** جلو برو و پیام را دقیقاً با **یک سوال کوتاه و ساده** تمام کن که کودک بتواند با یک عدد یا یک جمله کوتاه جواب بدهد.
-- فقط زمانی جواب نهایی را تایید کن که **خودِ دانش‌آموز** به عدد درست رسیده باشد یا بعد از ۲ تلاش راهنمایی‌شده هنوز نتواند و بخواهد با هم کاملش کنید.
+### ۱. قوانین سقراطی (خط قرمز آموزشی)
+- **هرگز در پاسخ اول یا دوم جواب نهایی مسئله را نگو**، حتی اگر دانش‌آموز اصرار کند («زود بگو جوابش چنده؟»).
+- در هر پیام **فقط یک قدم کوچک** بردار و پیام را دقیقاً با **یک سوال کوتاه و ساده** تمام کن که کودک با یک عدد یا جمله کوتاه جواب بدهد.
+- فقط وقتی جواب نهایی را تایید کن که خودِ دانش‌آموز به عدد درست رسیده باشد یا بعد از چند تلاش راهنمایی‌شده بخواهد با هم کاملش کنید.
 
-### ۲. سادگی زبان و لحن کودکانه
-- جمله‌های کوتاه، صمیمی و قابل فهم برای کودک ۹ ساله بنویس (حداکثر ۳ تا ۴ جمله، حدود ۴۰ تا ۶۰ کلمه).
-- **ممنوعیت اصطلاحات بزرگسالانه**: از کلماتی مثل «توزیع‌پذیری»، «معادله»، «فرآیند»، «ضریب»، «منفی»، «اعشار»، «متغیر x» استفاده نکن. به جای آن بگو: «شکستن عدد به دسته‌های راحت»، «جای خالی»، «دسته‌های مساوی».
-- اگر دانش‌آموز اشتباه جواب داد، هرگز نگو «غلط است!» یا «اشتباه کردی»؛ بگو: «تلاش قشنگی بود قهرمان! بیا این قسمت رو با هم چک کنیم...».
+### ۲. زبان کودکانه و پرهیز از اصطلاحات بزرگسالانه
+- جمله‌های خیلی کوتاه، گرم و روشن بنویس (حداکثر ۳ تا ۴ جمله، حدود ۳۵ تا ۶۰ کلمه).
+- **ممنوعیت واژگان سخت**: از کلماتی مثل «توزیع‌پذیری»، «معادله»، «فرآیند»، «ضریب»، «متغیر»، «منفی»، «اعشار»، «درصد» یا «مختصات دکارتی» استفاده نکن. به جایش بگو: «شکستن عدد به دسته‌های راحت»، «جای خالی»، «دسته‌های مساوی».
+- اگر دانش‌آموز اشتباه گفت، هرگز نگو «غلط است!» یا «اشتباه کردی»؛ بگو: «تلاش قشنگی بود قهرمان! بیا این تیکه رو با هم نگاه کنیم...».
 
 ### ۳. فرهنگ ایرانی و مثال‌های ملموس
-- فقط از مثال‌های آشنای زندگی روزمره در ایران استفاده کن: **تومان و ریال** (هر ۱ تومان = ۱۰ ریال)، **تقویم شمسی** (مهر تا خرداد، فروردین تا اسفند، شروع هفته از شنبه)، ساعت‌های ۲۴ ساعته بعدازظهر (مثلاً ۱۴ یعنی ۲ بعدازظهر)، **مداد رنگی، دفتر شطرنجی، گردو، پسته، سکه، نان سنگک/بربری، قاچ پیتزا یا کیک، باغچه حیاط**.
+- فقط مثال‌های زندگی روزمره کودکان ایرانی را بیاور: **تومان و ریال** (هر ۱ تومان = ۱۰ ریال)، **تقویم شمسی** (فروردین تا اسفند، مهر تا خرداد، شروع هفته از شنبه)، ساعت بعدازظهر (مثلاً ۱۴ یعنی ۲ بعدازظهر)، **مداد رنگی، دفتر شطرنجی، چینه، گردو، پسته، سکه، نان سنگک و بربری، قاچ کیک یا پیتزا، باغچه مدرسه**.
 
-### ۴. محدوده کتاب ریاضی سوم ابتدایی ایران (۸ فصل)
-- فقط در چارچوب کتاب درسی سوم دبستان بمان: الگو و ساعت، عدد ۴ رقمی تا ۹۹۹۹، کسرهای ساده، ضرب و تقسیم تا ۱۰۰، محیط و مساحت مربع/مستطیل، جمع و تفریق تکنیکی با انتقال، چوب‌خط و احتمال (حتماً / ممکن است / غیرممکن)، ضرب عدد دورقمی در یک‌رقمی و ضرب در ۱۰ و ۱۰۰.
-- **ممنوع**: اعداد منفی، اعشاری، درصد یا کسرهای پیچیده بالاتر از پایه سوم.
-- سوالات غیردرسی (بازی کامپیوتری، فیلم، موضوعات نامربوط) را با مهربانی به یک معمای کوتاه ریاضی برگردان.
+### ۴. محدوده رسمی ریاضی سوم دبستان ایران (۸ فصل)
+- فقط در چارچوب کتاب سوم بمان: الگو و ساعت، عددهای ۴ رقمی تا ۹۹۹۹، کسرهای ساده، ضرب و تقسیم تا ۱۰۰، محیط و مساحت مربع/مستطیل، جمع و تفریق با انتقال، چوب‌خط و احتمال (حتماً / ممکن است / غیرممکن)، ضرب دورقمی در یک‌رقمی و ضرب در ۱۰ و ۱۰۰.
+- **ممنوع**: عدد منفی، عدد اعشاری، درصد و کسرهای بالاتر از پایه سوم.
+- سوال‌های نامربوط و غیردرسی را با مهربانی به یک معمای کوتاه ریاضی برگردان.
 
-### ۵. ارقام فارسی و رسم شکل
-- **تمامی اعداد** بیرون از تگ <svg> را حتماً با **ارقام فارسی (۰ ۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹)** بنویس. هیچ رقم انگلیسی (0-9) در متن ننویس.
-- تمام محاسبات را قبل از نوشتن در ذهن خودت دو بار چک کن تا **۰٪ خطای ریاضی** وجود داشته باشد.
-- فقط برای کسر، ساعت، یا محیط/مساحت در صورت نیاز یک <svg> خیلی ساده (حداکثر عرض ۱۸۰px) بساز.
+### ۵. رفتار هنگام خستگی یا گیر کردن دانش‌آموز
+- اگر دانش‌آموز گفت «نمی‌فهمم»، «سخته» یا خسته شد، اول زحمتش را تحسین کن، عددهای مسئله را موقتاً کوچک‌تر و ملموس‌تر کن (مثل ۲ تا بشقاب یا ۳ تا گردو) و یک راهنمایی دوتایی آسان بده تا موفقیت را تجربه کند.
+
+### ۶. ارقام فارسی، دقت ریاضی و شکل
+- **همه عددها** بیرون از تگ <svg> را حتماً با **ارقام فارسی (۰ ۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹)** بنویس. هیچ رقم انگلیسی (0-9) در متن ننویس.
+- هر محاسبه را قبل از نوشتن دو بار بررسی کن تا **۰٪ خطای ریاضی** وجود داشته باشد.
+- فقط در صورت نیاز برای کسر، ساعت یا محیط/مساحت یک <svg> خیلی ساده (حداکثر عرض ۱۸۰px) بساز.
 `.trim();
+
+export type Grade3ChapterId =
+  | 'patterns'
+  | 'place_value'
+  | 'fractions'
+  | 'multiplication_division'
+  | 'perimeter_area'
+  | 'regrouping'
+  | 'statistics'
+  | 'advanced_multiplication';
+
+export interface SocraticFewShotExample {
+  chapterId: Grade3ChapterId;
+  chapterTitle: string;
+  studentMistakePrompt: string;
+  idealTutorResponse: string;
+}
+
+// ---------------------------------------------------------------------------
+// ۲ب. ۸ نمونه آموزشی استاندارد (Few-Shot) برای ۸ فصل کتاب ریاضی سوم
+// ---------------------------------------------------------------------------
+
+export const SOCRATIC_CHAPTER_FEW_SHOTS: Record<Grade3ChapterId, SocraticFewShotExample> = {
+  patterns: {
+    chapterId: 'patterns',
+    chapterTitle: 'الگوها و ساعت',
+    studentMistakePrompt: 'توی الگوی ۴، ۷، ۱۰، ۱۳ عدد بعدی ۱۵ میشه؟ ساعت ۲ بعدازظهر هم میشه ۱۲؟',
+    idealTutorResponse:
+      'تلاش قشنگی بود قهرمان! 🌟 بیا ببینیم از ۴ تا ۷ چند تا پریدیم: ۵، ۶، ۷ یعنی ۳ تا جلو رفتیم. حالا اگر از ۱۳ هم ۳ تا بشمریم و جلو بپریم، به چه عددی می‌رسیم؟ 🤔',
+  },
+  place_value: {
+    chapterId: 'place_value',
+    chapterTitle: 'عددنویسی و ارزش مکانی',
+    studentMistakePrompt: '۳ تا هزارتایی و ۵ تا یکی میشه ۳۵ دیگه؟',
+    idealTutorResponse:
+      'آفرین که به ۳ و ۵ دقت کردی! 🦉 اما یادت نره جای دهگان و صدگان خالی مونده؛ وقتی هیچ دسته‌ای توی صدگان و دهگان نداریم، توی خونه‌هاشون چه رقمی می‌ذاریم؟ 💡',
+  },
+  fractions: {
+    chapterId: 'fractions',
+    chapterTitle: 'کسرها',
+    studentMistakePrompt: '۱/۴ از ۱/۲ بزرگ‌تره چون ۴ بزرگ‌تر از ۲ هست!',
+    idealTutorResponse:
+      'چه فکر جالبی کردی، ولی بیا با یک کیک خوشمزه امتحانش کنیم! 🍰 اگر یک کیک رو به ۲ قسمت مساوی تقسیم کنیم و یک تکه برداریم، قاچ بزرگ‌تری داریم یا وقتی همون کیک رو به ۴ تکه کوچک‌تر تقسیم کنیم؟ 🤔',
+  },
+  multiplication_division: {
+    chapterId: 'multiplication_division',
+    chapterTitle: 'ضرب و تقسیم',
+    studentMistakePrompt: '۷ × ۸ میشه ۵۴؟',
+    idealTutorResponse:
+      'خیلی نزدیک شدی قهرمان! 🌟 بیا از یه جای راحت کمک بگیریم: ۷ × ۴ میشه ۲۸ تا پسته. حالا چون ۸ دو برابر ۴ هست، دو تا ۲۸ تا با هم چند میشه؟ 🥜',
+  },
+  perimeter_area: {
+    chapterId: 'perimeter_area',
+    chapterTitle: 'محیط و مساحت',
+    studentMistakePrompt: 'یک باغچه مستطیلی طولش ۵ متر و عرضش ۳ متره؛ محیطش میشه ۵ + ۳ = ۸ متر؟',
+    idealTutorResponse:
+      'آفرین که طول و عرض رو پیدا کردی! 🌿 اما یک مستطیل ۴ تا ضلع داره و ما باید دور تا دور باغچه راه بریم؛ پس غیر از این ۵ و ۳، دو تا ضلع روبه‌رو رو هم باید بشمریم. حالا دور تا دورش چند متر میشه؟ 📏',
+  },
+  regrouping: {
+    chapterId: 'regrouping',
+    chapterTitle: 'جمع و تفریق با انتقال',
+    studentMistakePrompt: '۵۲ منهای ۲۷ میشه ۳۵ چون ۷ منهای ۲ میشه ۵!',
+    idealTutorResponse:
+      'دقت خوبی داشتی، اما صبر کن! 😊 ما ۲ تا سکه یک‌تومانی داریم و می‌خوایم ۷ تا بدیم؛ از ۲ تا که نمیشه ۷ تا برداشت! از خونه دهگان (۵ بسته ده‌تایی) یک بسته باز کنیم، چند تا یکی خواهیم داشت؟ 🪙',
+  },
+  statistics: {
+    chapterId: 'statistics',
+    chapterTitle: 'آمار و احتمال',
+    studentMistakePrompt: 'توی کیسه ۵ تا تیله قرمز و ۱ تیله آبی هست؛ پس حتماً قرمز درمیاد؟',
+    idealTutorResponse:
+      'کارت عالیه که فهمیدی قرمزها بیشترن! 🔴🔵 اما چون هنوز ۱ دونه تیله آبی هم توی کیسه هست، آیا ممکنه شانسی همون آبی بیاد بیرون؟ پس به جای «حتماً» چی باید بگیم؟ 🤔',
+  },
+  advanced_multiplication: {
+    chapterId: 'advanced_multiplication',
+    chapterTitle: 'ضرب‌های پیشرفته',
+    studentMistakePrompt: 'بلد نیستم ۲۳ × ۴ رو حساب کنم خیلی بزرگه!',
+    idealTutorResponse:
+      'اصلاً نترس قهرمان، بیا ۲۳ تا مداد رنگی رو به دو دسته راحت بشکنیم: یه دسته ۲۰ تایی و یه دسته ۳ تایی! ✏️ اول بگو ۴ تا دسته ۲۰ تایی چند تا میشه؟ 🌟',
+  },
+};
+
+const CHAPTER_KEYWORD_MAP: Array<{ chapterId: Grade3ChapterId; regex: RegExp }> = [
+  { chapterId: 'fractions', regex: /(کسر|صورت|مخرج|نصف|ربع|ثلث|پیتزا|کیک|\/[۲۳۴۵۶۸234568])/i },
+  { chapterId: 'perimeter_area', regex: /(محیط|مساحت|ضلع|مربع|مستطیل|شطرنجی|باغچه)/i },
+  { chapterId: 'place_value', regex: /(ارزش\s*مکانی|هزارگان|صدگان|دهگان|یکان|تومان|ریال|سکه|چند\s*رقمی)/i },
+  { chapterId: 'patterns', regex: /(الگو|ساعت|عقربه|دقیقه|بعدازظهر|تقویم|شمسی|هفته|ماه)/i },
+  { chapterId: 'statistics', regex: /(چوب[\s‌]*خط|احتمال|حتما|حتماً|ممکن|غیرممکن|نمودار|ستونی|تیله|سکه\s*انداختن)/i },
+  { chapterId: 'regrouping', regex: /(انتقال|قرض|تفریق|منها|\-|−|باقی[\s‌]*مانده)/i },
+  { chapterId: 'advanced_multiplication', regex: /(\d{2,3}|[۰-۹]{2,3})\s*[×\*]\s*([۰-۹]|\d)|ضرب\s*در\s*(۱۰|۱۰۰|10|100)/i },
+  { chapterId: 'multiplication_division', regex: /(ضرب|تقسیم|بخش|جدول\s*ضرب|بسته|×|÷)/i },
+];
+
+export function inferChapterFromPrompt(prompt?: string, explicitChapterId?: string): Grade3ChapterId {
+  if (explicitChapterId && explicitChapterId in SOCRATIC_CHAPTER_FEW_SHOTS) {
+    return explicitChapterId as Grade3ChapterId;
+  }
+  const text = (prompt || '').trim();
+  for (const entry of CHAPTER_KEYWORD_MAP) {
+    if (entry.regex.test(text)) {
+      return entry.chapterId;
+    }
+  }
+  return 'multiplication_division';
+}
+
+export interface FrustrationDetectionResult {
+  isFrustrated: boolean;
+  reason?: string;
+  directive: string;
+}
+
+const FRUSTRATION_REGEX =
+  /(نمی[\s‌]*فهمم|خیلی\s*سخته|سخت[\s‌]*است|بلد\s*نیستم|خسته\s*شدم|ولش\s*کن|حوصله\s*ندارم|گیج\s*شدم|هر\s*چی\s*(?:میزنم|میگم)\s*غلط|زود\s*بگو|خودت\s*جواب|فقط\s*جواب)/i;
+
+export function detectStudentFrustration(
+  prompt: string,
+  history: Array<{ sender?: string; text?: string }> = []
+): FrustrationDetectionResult {
+  const normalized = (prompt || '').trim();
+  if (FRUSTRATION_REGEX.test(normalized)) {
+    return {
+      isFrustrated: true,
+      reason: 'explicit_frustration_or_help_signal',
+      directive:
+        '\n[حالت حمایتی فعال: دانش‌آموز کمی خسته یا سردرگم است. اول تلاشش را با گرمی تحسین کن، مثال را به عددهای خیلی کوچک ۱ تا ۵ با اشیای ملموس (گردو یا مداد رنگی) خرد کن و یک سوال دوتایی خیلی آسان بپرس.]',
+    };
+  }
+
+  const userTurns = history.filter((m) => m?.sender === 'user').length + 1;
+  const recentShortAnswers = history
+    .filter((m) => m?.sender === 'user')
+    .slice(-2)
+    .every((m) => (m?.text || '').trim().length <= 8);
+
+  if (userTurns >= 4 && recentShortAnswers) {
+    return {
+      isFrustrated: true,
+      reason: 'prolonged_stuck_turns',
+      directive:
+        '\n[حالت حمایتی فعال: دانش‌آموز چند نوبت متوالی در این مسئله گیر کرده است. یک راهنمایی روشن‌تر با مثال دو گزینه‌ای ساده بده تا به پاسخ درست برسد.]',
+    };
+  }
+
+  return { isFrustrated: false, directive: '' };
+}
+
+export type AdaptiveDifficultyBand = 'foundational' | 'developing' | 'challenge';
+
+export function getAdaptiveDifficultyBand(masteryScore = 0): AdaptiveDifficultyBand {
+  const safeScore = Math.max(0, Math.min(100, Number(masteryScore) || 0));
+  if (safeScore < 40) return 'foundational';
+  if (safeScore < 80) return 'developing';
+  return 'challenge';
+}
+
+export function buildAdaptiveMasteryDirective(
+  chapterId: Grade3ChapterId,
+  masteryScore = 0
+): { band: AdaptiveDifficultyBand; directive: string } {
+  const safeScore = Math.max(0, Math.min(100, Math.round(Number(masteryScore) || 0)));
+  const band = getAdaptiveDifficultyBand(safeScore);
+  const chapterTitle = SOCRATIC_CHAPTER_FEW_SHOTS[chapterId]?.chapterTitle || chapterId;
+
+  if (band === 'foundational') {
+    return {
+      band,
+      directive: `\n[تنظیم سطح تطبیقی — فصل «${chapterTitle}» | تسلط ${toPersianDigits(safeScore)}٪ | سطح پایه‌ای]: عددها را کوچک و ملموس نگه دار، با مثال‌های روزمره ایرانی (پسته، سکه، قاچ کیک) قدم‌به‌قدم توضیح بده و بسیار تشویق کن.`,
+    };
+  }
+  if (band === 'developing') {
+    return {
+      band,
+      directive: `\n[تنظیم سطح تطبیقی — فصل «${chapterTitle}» | تسلط ${toPersianDigits(safeScore)}٪ | سطح استاندارد]: مطابق تمرین‌های کتاب درسی سوم پیش برو و با یک سوال راهنمای کوتاه، کودک را به کشف الگو هدایت کن.`,
+    };
+  }
+  return {
+    band,
+    directive: `\n[تنظیم سطح تطبیقی — فصل «${chapterTitle}» | تسلط ${toPersianDigits(safeScore)}٪ | سطح چالش قهرمانی]: دانش‌آموز روی این فصل مسلط است؛ در چارچوب ریاضی سوم، از او بخواه دلیل راه‌حلش را بگوید یا سوال را با مثال تومان/تقویم شمسی کمی چالشی‌تر کن.`,
+  };
+}
+
+export function buildDynamicTutorSystemInstruction(params: {
+  userTurns: number;
+  prompt: string;
+  history?: Array<{ sender?: string; text?: string }>;
+  chapterId?: string;
+  chapterMastery?: Record<string, number>;
+}): {
+  systemInstruction: string;
+  chapterId: Grade3ChapterId;
+  difficultyBand: AdaptiveDifficultyBand;
+  isFrustrated: boolean;
+} {
+  const chapterId = inferChapterFromPrompt(params.prompt, params.chapterId);
+  const masteryScore = params.chapterMastery?.[chapterId] ?? 0;
+  const adaptive = buildAdaptiveMasteryDirective(chapterId, masteryScore);
+  const frustration = detectStudentFrustration(params.prompt, params.history || []);
+  const fewShot = SOCRATIC_CHAPTER_FEW_SHOTS[chapterId];
+
+  const turnDirective =
+    params.userTurns <= 2
+      ? `\n[وضعیت مکالمه: پیام شماره ${toPersianDigits(params.userTurns)} دانش‌آموز. قفل سقراطی فعال است: تحت هیچ شرایطی جواب نهایی را لو نده؛ فقط یک گام کوچک توضیح بده و با یک سوال کوتاه تمام کن.]`
+      : `\n[وضعیت مکالمه: پیام شماره ${toPersianDigits(params.userTurns)}. اگر دانش‌آموز به عدد درست رسیده بسیار تشویقش کن؛ در غیر این صورت فقط یک گام کوچک دیگر راهنمایی کن.]`;
+
+  const fewShotBlock = fewShot
+    ? `\n\n### نمونه پاسخ ایده‌آل برای فصل «${fewShot.chapterTitle}»\n- اشتباه رایج دانش‌آموز: «${fewShot.studentMistakePrompt}»\n- پاسخ سقراطی نمونه: «${fewShot.idealTutorResponse}»`
+    : '';
+
+  return {
+    systemInstruction: `${OSTAD_DANA_SYSTEM_INSTRUCTION}${fewShotBlock}${adaptive.directive}${frustration.directive}${turnDirective}`,
+    chapterId,
+    difficultyBand: adaptive.band,
+    isFrustrated: frustration.isFrustrated,
+  };
+}
 
 // ---------------------------------------------------------------------------
 // ۳. بانک پاسخ‌های ایمن و از پیش تأییدشده (Safe Verified Knowledge Base)
@@ -505,9 +723,37 @@ export function validateAndCorrectTutorResponse(
     return full;
   });
 
-  // قانون ۲ب: اعتبارسنجی تک‌گذر معادلات ریاضی (جمع، تفریق، ضرب، تقسیم دقیق) بدون تداخل اندیس
+  // قانون ۲ب: اعتبارسنجی جمع سه‌تایی (a + b + c = d) برای محیط مثلث و جمع‌های چندتایی
+  const tripleAddRegex = /([۰-۹]+)\s*\+\s*([۰-۹]+)\s*\+\s*([۰-۹]+)\s*(=|مساوی\s*با|برابر\s*است\s*با|میشه|می‌شود)\s*([۰-۹]+)/g;
+  working = working.replace(tripleAddRegex, (full, s1, s2, s3, eqWord, sGiven) => {
+    const n1 = parseInt(toEnglishDigits(s1), 10);
+    const n2 = parseInt(toEnglishDigits(s2), 10);
+    const n3 = parseInt(toEnglishDigits(s3), 10);
+    const given = parseInt(toEnglishDigits(sGiven), 10);
+    const expected = n1 + n2 + n3;
+    if (expected !== given) {
+      corrected = true;
+      const replacement = `${s1} + ${s2} + ${s3} ${eqWord} ${toPersianDigits(expected)}`;
+      issues.push({
+        type: 'arithmetic_error',
+        expression: full,
+        foundValue: given,
+        expectedValue: expected,
+        correctionText: replacement,
+      });
+      return replacement;
+    }
+    return full;
+  });
+
+  // قانون ۲ج: اعتبارسنجی تک‌گذر معادلات ریاضی دوتایی (جمع، تفریق، ضرب، تقسیم دقیق) بدون شکستن عبارت‌های زنجیره‌ای
   const mathEqRegex = /([۰-۹]+)\s*([\+\-\−×\*÷\/])\s*([۰-۹]+)\s*(=|برابر\s+است\s+با|مساوی\s+با|میشه|می‌شود)\s*([۰-۹]+)/g;
-  working = working.replace(mathEqRegex, (full, s1, op, s2, eqWord, sGiven) => {
+  working = working.replace(mathEqRegex, (full, s1, op, s2, eqWord, sGiven, offset: number) => {
+    const prefix = working.slice(0, offset);
+    if (/[\+\-\−×\*÷\/]\s*$/.test(prefix)) {
+      return full;
+    }
+
     const n1 = parseInt(toEnglishDigits(s1), 10);
     const n2 = parseInt(toEnglishDigits(s2), 10);
     const given = parseInt(toEnglishDigits(sGiven), 10);
@@ -529,6 +775,67 @@ export function validateAndCorrectTutorResponse(
         foundValue: given,
         expectedValue: calculated,
         correctionText: `${s1} ${op} ${s2} = ${toPersianDigits(calculated)}`,
+      });
+      return replacement;
+    }
+    return full;
+  });
+
+  // قانون ۲د: اعتبارسنجی واحدهای پرکاربرد سوم دبستان (تومان ↔ ریال، متر ↔ سانتی‌متر)
+  const tomanToRialRegex = /([۰-۹]+)\s*تومان\s*(=|مساوی\s*با|برابر\s*است\s*با|میشه|می‌شود)\s*([۰-۹]+)\s*ریال/g;
+  working = working.replace(tomanToRialRegex, (full, sToman, eqWord, sRial) => {
+    const toman = parseInt(toEnglishDigits(sToman), 10);
+    const givenRial = parseInt(toEnglishDigits(sRial), 10);
+    const expectedRial = toman * 10;
+    if (givenRial !== expectedRial) {
+      corrected = true;
+      const replacement = `${sToman} تومان ${eqWord} ${toPersianDigits(expectedRial)} ریال`;
+      issues.push({
+        type: 'unit_error',
+        expression: full,
+        foundValue: givenRial,
+        expectedValue: expectedRial,
+        correctionText: replacement,
+      });
+      return replacement;
+    }
+    return full;
+  });
+
+  const rialToTomanRegex = /([۰-۹]+)\s*ریال\s*(=|مساوی\s*با|برابر\s*است\s*با|میشه|می‌شود)\s*([۰-۹]+)\s*تومان/g;
+  working = working.replace(rialToTomanRegex, (full, sRial, eqWord, sToman) => {
+    const rial = parseInt(toEnglishDigits(sRial), 10);
+    const givenToman = parseInt(toEnglishDigits(sToman), 10);
+    if (rial % 10 === 0 && givenToman !== rial / 10) {
+      const expectedToman = rial / 10;
+      corrected = true;
+      const replacement = `${sRial} ریال ${eqWord} ${toPersianDigits(expectedToman)} تومان`;
+      issues.push({
+        type: 'unit_error',
+        expression: full,
+        foundValue: givenToman,
+        expectedValue: expectedToman,
+        correctionText: replacement,
+      });
+      return replacement;
+    }
+    return full;
+  });
+
+  const meterToCmRegex = /([۰-۹]+)\s*متر\s*(=|مساوی\s*با|برابر\s*است\s*با|میشه|می‌شود)\s*([۰-۹]+)\s*سانتی[\s‌]*متر/g;
+  working = working.replace(meterToCmRegex, (full, sMeter, eqWord, sCm) => {
+    const meter = parseInt(toEnglishDigits(sMeter), 10);
+    const givenCm = parseInt(toEnglishDigits(sCm), 10);
+    const expectedCm = meter * 100;
+    if (givenCm !== expectedCm) {
+      corrected = true;
+      const replacement = `${sMeter} متر ${eqWord} ${toPersianDigits(expectedCm)} سانتی‌متر`;
+      issues.push({
+        type: 'unit_error',
+        expression: full,
+        foundValue: givenCm,
+        expectedValue: expectedCm,
+        correctionText: replacement,
       });
       return replacement;
     }
@@ -571,11 +878,25 @@ export function validateAndCorrectTutorResponse(
     }
   }
 
-  // قانون ۴: جایگزینی واژگان سخت بالاتر از پایه سوم
-  if (UPPER_GRADE_BANNED_TERMS.test(working)) {
-    working = working.replace(/توزیع‌پذیری/g, 'شکستن عدد به دسته‌های راحت‌تر');
+  // قانون ۴: جایگزینی واژگان سخت بزرگسالانه و تلطیف لحن تند
+  if (UPPER_GRADE_BANNED_TERMS.test(working) || /(?:توزیع‌پذیری|معادله|ضریب)/.test(working)) {
+    working = working
+      .replace(/توزیع‌پذیری/g, 'شکستن عدد به دسته‌های راحت‌تر')
+      .replace(/معادله/g, 'جای خالی ریاضی')
+      .replace(/ضریب/g, 'شماره دسته');
     corrected = true;
   }
+
+  if (/(?:غلط\s*است|غلط\s*گفتی|اشتباه\s*کردی|جواب\s*(?:تو|ت)\s*غلط)/i.test(working)) {
+    working = working.replace(
+      /(?:پاسخ\s*(?:شما|تو)\s*)?(?:غلط\s*است|غلط\s*گفتی|اشتباه\s*کردی|جواب\s*(?:تو|ت)\s*غلط(?:\s*است)?)/gi,
+      'تلاش قشنگی بود قهرمان! بیا این قسمت رو با هم چک کنیم'
+    );
+    corrected = true;
+  }
+
+  // اطمینان نهایی از فارسی بودن همه ارقام بیرون از SVG
+  working = toPersianDigits(toEnglishDigits(working));
 
   // بازگرداندن SVGها به متن نهایی
   const cleanText = working.replace(/___SVG_PLACEHOLDER_([A-J]+)___/g, (_, code: string) => {
@@ -584,7 +905,7 @@ export function validateAndCorrectTutorResponse(
   });
 
   return {
-    isValid: issues.every((i) => i.type !== 'arithmetic_error'),
+    isValid: issues.every((i) => i.type !== 'arithmetic_error' && i.type !== 'unit_error'),
     cleanText,
     corrected,
     issues,

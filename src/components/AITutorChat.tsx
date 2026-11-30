@@ -265,7 +265,8 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
           body: JSON.stringify({ 
             prompt: query, 
             history: historyForApi,
-            userId: profile.phoneNumber || 'guest_student'
+            userId: profile.phoneNumber || 'guest_student',
+            chapterMastery: profile.chapterMastery,
           }),
         });
 

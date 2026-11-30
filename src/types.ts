@@ -100,33 +100,45 @@ export interface MistakeRecord {
   retryCount?: number;
 }
 
-export type SubscriptionPlanId = 'free' | 'monthly' | 'quarterly' | 'yearly' | 'ai_pack_50';
+export type SubscriptionPlanId =
+  | 'free'
+  | 'monthly'
+  | 'quarterly'
+  | 'yearly'
+  | 'ai_pack_20'
+  | 'ai_pack_50'
+  | 'ai_pack_150';
+
+export type BillingType = 'subscription' | 'consumable';
 
 export interface SubscriptionInfo {
   plan: SubscriptionPlanId;
   isVip: boolean;
   expiresAt: string | null; // ISO Date string, or null if free
   startDate?: string;
-  extraAiQuestions: number; // additional AI questions bought (e.g. +50 pack)
+  extraAiQuestions: number; // additional AI questions bought (e.g. +20 / +50 / +150 pack)
   dailyAiUsed: number;
   lastAiDate: string; // YYYY-MM-DD
 }
 
 export interface PricingPlan {
   id: SubscriptionPlanId;
+  billingType: BillingType;
+  creditsCount?: number;
   title: string;
   subtitle?: string;
   badge?: string;
   priceToman: number;
+  priceRial: number;
   originalPriceToman?: number;
   monthlyEquivalentToman?: number;
   durationDays?: number;
   isPopular?: boolean;
   features: string[];
   ctaText: string;
-  skuBazaar?: string; // TODO: Cafe Bazaar product SKU
-  skuMyket?: string;  // TODO: Myket product SKU
-  zarinpalSku?: string; // TODO: Zarinpal product ID
+  skuBazaar: string;
+  skuMyket: string;
+  zarinpalSku: string;
 }
 
 export interface StudentProfile {

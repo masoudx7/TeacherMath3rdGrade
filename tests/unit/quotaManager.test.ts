@@ -2,39 +2,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   FREE_DAILY_AI_LIMIT,
   isUserVip,
+  getRemainingSubscriptionDays,
   canAccessChapter,
   checkAiQuota,
   consumeAiQuota,
   activatePlan,
   getTodayDateString,
+  formatToman,
 } from '../../src/utils/subscriptionManager';
-import { StudentProfile } from '../../src/types';
-
-function makeProfile(overrides: Partial<StudentProfile> = {}): StudentProfile {
-  return {
-    name: 'سارا',
-    avatar: 'owl',
-    stars: 0,
-    xp: 0,
-    level: 1,
-    streakDays: 1,
-    solvedCount: 0,
-    scannedImagesCount: 0,
-    unlockedBadges: [],
-    chapterMastery: {
-      patterns: 0,
-      place_value: 0,
-      fractions: 0,
-      multiplication_division: 0,
-      perimeter_area: 0,
-      regrouping: 0,
-      statistics: 0,
-      advanced_multiplication: 0,
-    },
-    history: [],
-    ...overrides,
-  };
-}
+import { makeStudentProfile } from '../helpers/profileFactory';
 
 describe('subscriptionManager — Quota & Entitlements', () => {
   beforeEach(() => {
@@ -46,8 +22,21 @@ describe('subscriptionManager — Quota & Entitlements', () => {
     vi.useRealTimers();
   });
 
+  it('safely handles null/undefined profiles and unlocks chapters 1–2 only', () => {
+    expect(isUserVip(null)).toBe(false);
+    expect(getRemainingSubscriptionDays(null)).toBeNull();
+    expect(canAccessChapter(null, 1)).toBe(true);
+    expect(canAccessChapter(undefined, 2)).toBe(true);
+    expect(canAccessChapter(null, 3)).toBe(false);
+
+    const quota = checkAiQuota(null);
+    expect(quota.allowed).toBe(true);
+    expect(quota.remainingDaily).toBe(FREE_DAILY_AI_LIMIT);
+    expect(quota.isVip).toBe(false);
+  });
+
   it('unlocks chapters 1–2 for free users and locks chapters 3–8 unless VIP', () => {
-    const freeUser = makeProfile();
+    const freeUser = makeStudentProfile();
     expect(canAccessChapter(freeUser, 1)).toBe(true);
     expect(canAccessChapter(freeUser, 2)).toBe(true);
     expect(canAccessChapter(freeUser, 3)).toBe(false);
@@ -58,8 +47,26 @@ describe('subscriptionManager — Quota & Entitlements', () => {
     expect(canAccessChapter(vipUser, 8)).toBe(true);
   });
 
+  it('blocks requests once both 7 free daily questions and extra pack are exhausted', () => {
+    let profile = makeStudentProfile();
+    for (let i = 0; i < FREE_DAILY_AI_LIMIT; i++) {
+      profile = consumeAiQuota(profile);
+    }
+
+    const exhausted = checkAiQuota(profile);
+    expect(exhausted.remainingDaily).toBe(0);
+    expect(exhausted.extraQuestions).toBe(0);
+    expect(exhausted.totalAvailable).toBe(0);
+    expect(exhausted.allowed).toBe(false);
+
+    // Further consumption must not drop counters negative
+    const afterExtraConsume = consumeAiQuota(profile);
+    expect(afterExtraConsume.subscription?.dailyAiUsed).toBe(FREE_DAILY_AI_LIMIT);
+    expect(afterExtraConsume.subscription?.extraAiQuestions).toBe(0);
+  });
+
   it('consumes 7 free daily questions first, then falls back to ai_pack_50', () => {
-    let profile = activatePlan(makeProfile(), 'ai_pack_50');
+    let profile = activatePlan(makeStudentProfile(), 'ai_pack_50');
     expect(profile.subscription?.extraAiQuestions).toBe(50);
     expect(isUserVip(profile)).toBe(false);
 
@@ -79,7 +86,7 @@ describe('subscriptionManager — Quota & Entitlements', () => {
   });
 
   it('resets dailyAiUsed on a new calendar date while preserving extraAiQuestions', () => {
-    let profile = activatePlan(makeProfile(), 'ai_pack_50');
+    let profile = activatePlan(makeStudentProfile(), 'ai_pack_50');
     for (let i = 0; i < FREE_DAILY_AI_LIMIT + 2; i++) {
       profile = consumeAiQuota(profile);
     }
@@ -93,25 +100,35 @@ describe('subscriptionManager — Quota & Entitlements', () => {
   });
 
   it('treats expired VIP subscriptions as non-VIP and stacks renewals from current expiresAt', () => {
-    let profile = activatePlan(makeProfile(), 'monthly');
+    let profile = activatePlan(makeStudentProfile(), 'monthly');
     expect(isUserVip(profile)).toBe(true);
+    expect(getRemainingSubscriptionDays(profile)).toBe(30);
 
     profile = activatePlan(profile, 'quarterly');
-    const daysOut =
-      (new Date(profile.subscription!.expiresAt!).getTime() - Date.now()) /
-      (1000 * 60 * 60 * 24);
-    expect(Math.round(daysOut)).toBe(120);
+    expect(getRemainingSubscriptionDays(profile)).toBe(120);
 
     vi.setSystemTime(new Date(Date.now() + 121 * 24 * 60 * 60 * 1000));
     expect(isUserVip(profile)).toBe(false);
+    expect(getRemainingSubscriptionDays(profile)).toBeNull();
     expect(canAccessChapter(profile, 4)).toBe(false);
   });
 
-  it('keeps daily quota unaffected when user is active VIP', () => {
-    const vip = activatePlan(makeProfile(), 'yearly');
+  it('preserves VIP status when purchasing extra ai_pack_50 and bypasses daily quota deduction', () => {
+    let vip = activatePlan(makeStudentProfile(), 'yearly');
+    vip = activatePlan(vip, 'ai_pack_50');
+
+    expect(isUserVip(vip)).toBe(true);
+    expect(vip.subscription?.extraAiQuestions).toBe(50);
+
     const afterConsume = consumeAiQuota(vip);
     expect(afterConsume.subscription?.dailyAiUsed).toBe(0);
+    expect(afterConsume.subscription?.extraAiQuestions).toBe(50);
     expect(checkAiQuota(afterConsume).allowed).toBe(true);
     expect(getTodayDateString()).toBe('2026-11-29');
+  });
+
+  it('formats Toman prices cleanly with Persian numerals', () => {
+    expect(formatToman(190000)).toContain('تومان');
+    expect(formatToman(190000)).toContain('۱۹۰');
   });
 });

@@ -11,7 +11,12 @@ export default defineConfig({
       include: [
         'src/utils/safeTutorEngine.ts',
         'src/utils/subscriptionManager.ts',
+        'src/utils/mistakeStore.ts',
+        'src/utils/mistakeTracker.ts',
+        'src/utils/trophyEngine.ts',
+        'src/utils/offlineQuestionBank.ts',
         'src/services/questionBankService.ts',
+        'src/services/userStore.ts',
       ],
     },
   },

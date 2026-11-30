@@ -12,6 +12,10 @@ export function getSessionToken(): string | null {
   return sessionBearerToken;
 }
 
+export function hasSessionToken(): boolean {
+  return Boolean(sessionBearerToken);
+}
+
 export function clearSessionToken(): void {
   sessionBearerToken = null;
 }

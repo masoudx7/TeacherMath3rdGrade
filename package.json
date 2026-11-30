@@ -10,27 +10,35 @@
     "persian-rtl",
     "socratic-ai-tutor",
     "capacitor-android",
+    "cafe-bazaar",
     "react",
     "ostad-dana"
   ],
   "author": "Ostad Dana Team",
   "license": "PROPRIETARY",
+  "engines": {
+    "node": ">=20.11.0 <23.0.0",
+    "npm": ">=10.0.0"
+  },
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "build:web": "vite build",
-    "cap:sync": "vite build && npx cap sync android",
-    "android:sync": "npm run cap:sync",
-    "android:open": "npx cap open android",
-    "android:apk": "npm run cap:sync && cd android && ./gradlew assembleDebug",
-    "android:release": "npm run cap:sync && cd android && ./gradlew assembleRelease",
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "vitest",
     "test:run": "vitest run",
-    "test:ci": "npm run lint && vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:ci": "npm run lint && npm run test:run && npm run build",
+    "cap:sync": "vite build && npx cap sync android",
+    "android:sync": "npm run cap:sync",
+    "android:open": "npx cap open android",
+    "android:apk": "npm run cap:sync && cd android && ./gradlew assembleDebug",
+    "android:release": "npm run cap:sync && cd android && ./gradlew assembleRelease",
+    "android:aab": "npm run cap:sync && cd android && ./gradlew bundleRelease",
+    "android:clean": "cd android && ./gradlew clean",
     "seed:questions": "tsx scripts/seed-questions.ts"
   },
   "dependencies": {
@@ -45,15 +53,15 @@
     "@vercel/kv": "^3.0.0",
     "@vitejs/plugin-react": "^5.0.4",
     "canvas-confetti": "^1.9.4",
-    "dompurify": "^3.4.14",
+    "dompurify": "3.5.0",
     "dotenv": "^17.2.3",
-    "express": "^4.21.2",
+    "express": "4.22.3",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "recharts": "^3.10.1",
-    "vite": "^6.2.3"
+    "vite": "6.4.6"
   },
   "devDependencies": {
     "@types/canvas-confetti": "^1.9.0",
@@ -66,7 +74,17 @@
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
-    "vite": "^6.2.3",
+    "vite": "6.4.6",
     "vitest": "^5.1.2"
+  },
+  "appMetadata": {
+    "appNameFa": "استاد دانا — ریاضی سوم",
+    "androidPackageId": "ir.ostaddana.math3",
+    "versionCode": 1,
+    "targetStore": [
+      "cafebazaar",
+      "myket"
+    ],
+    "contentRating": "3+ (کودکان پایه سوم ابتدایی)"
   }
 }

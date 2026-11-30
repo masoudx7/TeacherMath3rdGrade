@@ -40,32 +40,45 @@
 # ۱. کلید سرویس هوش مصنوعی Google Gemini (الزامی)
 GEMINI_API_KEY=AIzaSy...
 
-# ۲. کلید امنیتی ادمین جهت فعال‌سازی تست و مدیریت (پیش‌فرض: ostad_admin_secret_123)
-ADMIN_SECRET=ostad_admin_secret_123
+# ۲. کلید امنیتی ادمین جهت تایید سوالات و مدیریت (در محیط تولید مقدار قوی تنظیم شود)
+ADMIN_SECRET=your_strong_random_admin_secret
 
-# ۳. کلید درگاه پیامک کاوه‌نگار برای ورود با شماره موبایل (اختیاری؛ حالت دمو در صورت نبود)
+# ۳. رمز امضای نشست دانش‌آموز (اختیاری؛ در محیط تولید پیشنهاد می‌شود مقدار ثابت و قوی تنظیم شود)
+SESSION_JWT_SECRET=your_strong_session_secret
+
+# ۴. کلید درگاه پیامک کاوه‌نگار برای ورود با شماره موبایل (اختیاری؛ حالت دمو در صورت نبود در محیط توسعه)
 KAVENEGAR_API_KEY=your_kavenegar_api_key_here
 
-# ۴. متغیرهای اتصال به Vercel KV / Upstash Redis (اختیاری)
+# ۵. متغیرهای اتصال به Vercel KV / Upstash Redis (اختیاری)
 KV_REST_API_URL=https://your-kv-instance.upstash.io
 KV_REST_API_TOKEN=your_kv_rest_token_here
 
-# ۵. پورت اجرای سرور
+# ۶. پورت اجرای سرور
 PORT=3000
 NODE_ENV=development
 ```
 
 ---
 
-## 🚀 نحوه نصب و اجرای محلی
+## 🚀 نحوه نصب، تست و خروجی گرفتن
 
-1. کلون کردن مخزن و نصب وابستگی‌ها:
+1. نصب وابستگی‌ها:
    ```bash
    npm install
    ```
-2. تنظیم فایل `.env` با کلیدهای موردنیاز.
+2. تنظیم فایل `.env` با کلیدهای موردنیاز (بر اساس `.env.example`).
 3. اجرای سرور توسعه (همراه با کلاینت Vite و سرور Express):
    ```bash
    npm run dev
    ```
-4. دسترسی به برنامه در مرورگر: `http://localhost:3000`
+   دسترسی به برنامه در مرورگر: `http://localhost:3000`
+4. اجرای تست‌ها، بررسی تایپ‌ها و تزریق بانک سوالات:
+   ```bash
+   npm run test:ci
+   npm run seed:questions
+   ```
+5. سینک و ساخت خروجی اندروید برای کافه‌بازار / مایکت:
+   ```bash
+   npm run android:release
+   npm run android:aab
+   ```

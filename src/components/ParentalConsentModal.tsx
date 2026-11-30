@@ -130,11 +130,30 @@ export const ParentalConsentModal: React.FC<ParentalConsentModalProps> = ({
       }
 
       clearSessionToken();
-      localStorage.removeItem('math_tutor_3rd_profile_v4');
-      localStorage.removeItem('math_tutor_3rd_profile_v3');
-      localStorage.removeItem('ostad_dana_chat_history_v2');
-      localStorage.removeItem('ostad_mistakes_v1');
-      localStorage.removeItem('math_tutor_user_mistakes_v1');
+      const keysToRemove = [
+        'math_tutor_3rd_profile_v4',
+        'math_tutor_3rd_profile_v3',
+        'math_tutor_accounts_map_v1',
+        'math_tutor_parental_consent_v1',
+        'ostad_dana_chat_history_v2',
+        'ostad_mistakes_v1',
+        'math_tutor_user_mistakes_v1',
+        'ostad_dana_pending_purchases_v1',
+        'ostad_dana_daily_habit_v1',
+        'ostad_dana_daily_tip_v1',
+        'math_app_last_visit_timestamp',
+        'math_app_reminder_settings',
+        'offline_flagged_questions_v1',
+      ];
+      keysToRemove.forEach((key) => localStorage.removeItem(key));
+
+      // Remove any scoped mistake or report cooldown cache keys stored for this device
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (key && (key.startsWith('local_') || key.startsWith('report_cooldown_'))) {
+          localStorage.removeItem(key);
+        }
+      }
 
       setConfirmWipeStep(false);
       setWipeSuccess(true);
@@ -320,7 +339,7 @@ export const ParentalConsentModal: React.FC<ParentalConsentModalProps> = ({
               >
                 <span className="flex items-center gap-2">
                   <FileText className="w-4 h-4 text-amber-600" />
-                  مشاهده متن کامل اصول ۴‌گانه حریم خصوصی کودکان (کلیک کنید)
+                  مشاهده متن کامل اصول ۵‌گانه حریم خصوصی و زمان نگهداری داده‌ها (کلیک کنید)
                 </span>
                 {showFullPolicy ? (
                   <ChevronUp className="w-4 h-4 text-slate-400" />

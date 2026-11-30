@@ -124,14 +124,23 @@ export class MemoryOrKvUserStore implements IUserStore {
     const nowIso = new Date().toISOString();
 
     if (!existing) {
-      // ایجاد پروفایل نو در سرور
+      // ایجاد پروفایل نو در سرور با اشتراک پایه امن (وضعیت VIP فقط از مسیر خرید سرور فعال می‌شود)
+      const safeInitialSub = {
+        plan: 'free' as const,
+        isVip: false,
+        expiresAt: null,
+        extraAiQuestions: 0,
+        dailyAiUsed: Math.max(0, Math.min(7, clientProfile.subscription?.dailyAiUsed || 0)),
+        lastAiDate: clientProfile.subscription?.lastAiDate || nowIso.slice(0, 10),
+      };
       const newStored: StoredUserProfile = {
         ...clientProfile,
+        subscription: safeInitialSub,
         userId,
         hashedPhone: maskPhoneNumber(clientProfile.phoneNumber || userId),
         createdAt: nowIso,
         updatedAt: nowIso,
-        serverVersion: 1,
+        serverVersion: 0,
       };
       await this.saveProfile(newStored);
       return { mergedProfile: newStored, conflictResolved: false };

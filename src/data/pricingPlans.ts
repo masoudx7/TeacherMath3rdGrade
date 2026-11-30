@@ -3,33 +3,37 @@ import { PricingPlan } from '../types';
 export const PRICING_PLANS: PricingPlan[] = [
   {
     id: 'monthly',
+    billingType: 'subscription',
     title: 'اشتراک ۱ ماهه',
-    subtitle: 'آزمایشی و شب امتحان',
-    badge: 'شروع یادگیری',
+    subtitle: 'آزمایشی و آمادگی امتحان ماهانه',
+    badge: 'شروع سریع',
     priceToman: 190000,
+    priceRial: 1900000,
     originalPriceToman: 240000,
     monthlyEquivalentToman: 190000,
     durationDays: 30,
     isPopular: false,
     features: [
       'بازگشایی تمامی ۸ فصل کتاب ریاضی سوم دبستان',
-      'دسترسی کامل به فصل‌های ۴ تا ۸ (ضرب، مساحت، جمع تکنیکی)',
+      'دسترسی کامل به فصل‌های ۳ تا ۸ (کسر، ضرب، مساحت، جمع تکنیکی)',
       'پرسش و پاسخ نامحدود با معلم هوشمند (استاد دانا)',
       'اسکن و تحلیل نامحدود عکس تکالیف و دست‌نویس',
       'دسترسی به تمامی بازی‌های تعاملی و آزمون‌های هوشمند',
       'کارنامه تحلیلی و ثبت اشتباهات در دفترچه هوشمند',
     ],
     ctaText: 'انتخاب پلن ۱ ماهه',
-    skuBazaar: 'ir.ostaddana.sub.monthly_30d', // TODO: Define SKU in Cafe Bazaar Console
-    skuMyket: 'ostaddana.sub.monthly',       // TODO: Define SKU in Myket Console
-    zarinpalSku: 'zp_sub_monthly_190k',     // TODO: Zarinpal product code
+    skuBazaar: 'ir.ostaddana.sub.monthly_30d',
+    skuMyket: 'ostaddana.sub.monthly',
+    zarinpalSku: 'zp_sub_monthly_190k',
   },
   {
     id: 'quarterly',
+    billingType: 'subscription',
     title: 'اشتراک ۳ ماهه',
     subtitle: 'پکیج یک فصل تحصیلی (ترم)',
     badge: 'اقتصادی و محبوب ⭐️',
     priceToman: 480000,
+    priceRial: 4800000,
     originalPriceToman: 570000,
     monthlyEquivalentToman: 160000,
     durationDays: 90,
@@ -37,57 +41,102 @@ export const PRICING_PLANS: PricingPlan[] = [
     features: [
       'تمام امکانات اشتراک ۱ ماهه با ۱۵٪ تخفیف ویژه',
       'معادل فقط ۱۶۰,۰۰۰ تومان در هر ماه',
-      'پوشش کامل امتحانات ترم اول یا ترم دوم مدارس',
+      'پوشش کامل امتحانات نوبت اول یا نوبت دوم مدارس',
       'تحلیل جامع نقاط ضعف و قوت در کارنامه اولیا',
-      'رفع اشکال نامحدود سوالات اشتباهات دانش‌آموز',
+      'رفع اشکال نامحدود اشتباهات دانش‌آموز',
       'پشتیبانی آموزشی در طول ۳ ماه',
     ],
     ctaText: 'انتخاب پلن ۳ ماهه',
-    skuBazaar: 'ir.ostaddana.sub.quarterly_90d', // TODO: Define SKU in Cafe Bazaar Console
-    skuMyket: 'ostaddana.sub.quarterly',       // TODO: Define SKU in Myket Console
-    zarinpalSku: 'zp_sub_quarterly_480k',     // TODO: Zarinpal product code
+    skuBazaar: 'ir.ostaddana.sub.quarterly_90d',
+    skuMyket: 'ostaddana.sub.quarterly',
+    zarinpalSku: 'zp_sub_quarterly_480k',
   },
   {
     id: 'yearly',
+    billingType: 'subscription',
     title: 'اشتراک طلایی ۱ ساله',
-    subtitle: 'همیار کل سال تحصیلی (مهر تا خرداد)',
+    subtitle: 'همیار کل سال تحصیلی (مهر تا خرداد + تابستان)',
     badge: '🔥 پرفروش‌ترین (پیشنهاد ویژه)',
     priceToman: 990000,
+    priceRial: 9900000,
     originalPriceToman: 2280000,
     monthlyEquivalentToman: 82500,
     durationDays: 365,
     isPopular: true,
     features: [
-      'بیش از ۵۵٪ تخفیف شگفت‌انگیز (فقط ۸۲ هزار تومان در ماه!)',
-      'دسترسی نامحدود ۳۶۵ روزه تا پایان سال تحصیلی و کارنامه نهایی',
-      'کمتر از هزینه خرید ۲ جلد کتاب کمک‌آموزشی ساده',
+      'بیش از ۵۵٪ تخفیف شگفت‌انگیز (فقط ۸۲,۵۰۰ تومان در ماه!)',
+      'دسترسی نامحدود ۳۶۵ روزه تا پایان سال تحصیلی و مرور تابستانی',
+      'کمتر از هزینه خرید ۲ جلد کتاب کمک‌آموزشی کاغذی',
       'معلم خصوصی هوش مصنوعی ۲۴ ساعته در خانه',
       'تولید بی‌نهایت آزمون شبیه‌ساز امتحانات نهایی با پاسخ تشریحی',
-      'امکان خروجی فایل PDF کارنامه تحلیلی جهت ارائه به معلم مدرسه',
+      'امکان خروجی گزارش پیشرفت تحلیلی جهت ارائه به معلم مدرسه',
       'اولویت پاسخگویی و پشتیبانی اختصاصی والدین',
     ],
-    ctaText: 'خرید اشتراک طلایی سالانه (بهترین قیمت)',
-    skuBazaar: 'ir.ostaddana.sub.yearly_365d', // TODO: Define SKU in Cafe Bazaar Console
-    skuMyket: 'ostaddana.sub.yearly',         // TODO: Define SKU in Myket Console
-    zarinpalSku: 'zp_sub_yearly_990k',       // TODO: Zarinpal product code
+    ctaText: 'خرید اشتراک طلایی سالانه',
+    skuBazaar: 'ir.ostaddana.sub.yearly_365d',
+    skuMyket: 'ostaddana.sub.yearly',
+    zarinpalSku: 'zp_sub_yearly_990k',
+  },
+  {
+    id: 'ai_pack_20',
+    billingType: 'consumable',
+    creditsCount: 20,
+    title: 'بسته ۲۰ سوال اقتصادی',
+    subtitle: 'شروع کم‌هزینه بدون تاریخ انقضا',
+    badge: 'بسته سبک',
+    priceToman: 45000,
+    priceRial: 450000,
+    originalPriceToman: 60000,
+    features: [
+      '۲۰ اعتبار پرسش تشریحی یا اسکن عکس از تکالیف',
+      'بدون محدودیت زمانی و بدون انقضا',
+      'مناسب والدینی که می‌خواهند با هزینه کم امتحان کنند',
+    ],
+    ctaText: 'خرید بسته ۲۰ سوالی',
+    skuBazaar: 'ir.ostaddana.pack.ai20',
+    skuMyket: 'ostaddana.pack.ai20',
+    zarinpalSku: 'zp_pack_ai20',
   },
   {
     id: 'ai_pack_50',
+    billingType: 'consumable',
+    creditsCount: 50,
     title: 'بسته ۵۰ سوال اضافه استاد دانا',
     subtitle: 'اعتبار هوش مصنوعی بدون تاریخ انقضا',
-    badge: 'شارژ بدون انقضا',
+    badge: 'محبوب‌ترین بسته سوال',
     priceToman: 95000,
+    priceRial: 950000,
     originalPriceToman: 120000,
     features: [
       '۵۰ اعتبار پرسش تشریحی یا اسکن عکس از تکالیف',
       'بدون محدودیت زمانی و بدون انقضا (تا آخرین سوال باقی می‌ماند)',
-      'مناسب والدینی که فقط برای حل تمرینات سخت روزانه نیاز دارند',
-      'قابل استفاده همزمان با نسخه رایگان برنامه',
+      'مناسب حل تمرین‌های سخت روزانه و شب امتحان',
+      'قابل استفاده همزمان با سهمیه رایگان روزانه',
     ],
     ctaText: 'خرید بسته ۵۰ سوالی',
-    skuBazaar: 'ir.ostaddana.pack.ai50', // TODO: Define SKU in Bazaar
-    skuMyket: 'ostaddana.pack.ai50',     // TODO: Define SKU in Myket
-    zarinpalSku: 'zp_pack_ai50',         // TODO: Zarinpal product code
+    skuBazaar: 'ir.ostaddana.pack.ai50',
+    skuMyket: 'ostaddana.pack.ai50',
+    zarinpalSku: 'zp_pack_ai50',
+  },
+  {
+    id: 'ai_pack_150',
+    billingType: 'consumable',
+    creditsCount: 150,
+    title: 'بسته ۱۵۰ سوال نیم‌سال',
+    subtitle: 'به‌صرفه‌ترین بسته شارژ اعتباری',
+    badge: '۳۵٪ به‌صرفه‌تر',
+    priceToman: 225000,
+    priceRial: 2250000,
+    originalPriceToman: 340000,
+    features: [
+      '۱۵۰ اعتبار پرسش سقراطی و اسکن دوربین بدون تاریخ انقضا',
+      'فقط ۱,۵۰۰ تومان برای هر رفع اشکال کامل با راهنمای قدم‌به‌قدم',
+      'مناسب خانواده‌هایی که به اشتراک فصل‌ها نیاز ندارند',
+    ],
+    ctaText: 'خرید بسته ۱۵۰ سوالی',
+    skuBazaar: 'ir.ostaddana.pack.ai150',
+    skuMyket: 'ostaddana.pack.ai150',
+    zarinpalSku: 'zp_pack_ai150',
   },
 ];
 
@@ -99,3 +148,14 @@ export const DISCOUNT_COUPONS: Record<string, { percent: number; label: string }
   NOROOZ: { percent: 30, label: 'جشنواره عیدانه' },
   GOLDEN: { percent: 35, label: 'تخفیف دانش‌آموز ممتاز' },
 };
+
+export function findPricingPlanById(planId: string): PricingPlan | undefined {
+  return PRICING_PLANS.find((p) => p.id === planId);
+}
+
+export function findPricingPlanBySku(sku: string): PricingPlan | undefined {
+  const clean = sku.trim();
+  return PRICING_PLANS.find(
+    (p) => p.skuBazaar === clean || p.skuMyket === clean || p.zarinpalSku === clean || p.id === clean
+  );
+}

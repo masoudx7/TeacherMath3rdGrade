@@ -111,10 +111,17 @@ export class KavenegarSmsService implements ISmsService {
  */
 export class MockDevSmsService implements ISmsService {
   async sendOtp(phoneNumber: string, code: string): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    const maskedPhone =
+      phoneNumber && phoneNumber.length >= 7
+        ? `${phoneNumber.slice(0, 4)}***${phoneNumber.slice(-4)}`
+        : '۰۹***';
+    const isProd = process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
     console.log(`\n=================================================`);
     console.log(`📱 [SMS SERVICE - DEV MOCK MODE]`);
-    console.log(`به شماره موبایل: ${phoneNumber}`);
-    console.log(`کد تایید ورود: [ ${code} ]`);
+    console.log(`به شماره موبایل: ${maskedPhone}`);
+    if (!isProd) {
+      console.log(`کد تایید ورود: [ ${code} ]`);
+    }
     console.log(`مدت اعتبار: ۳ دقیقه`);
     console.log(`وضعیت کاوه‌نگار: کلید تنظیم نشده؛ در حالت آزمایشی`);
     console.log(`=================================================\n`);

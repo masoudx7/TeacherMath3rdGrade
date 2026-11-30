@@ -175,13 +175,16 @@ export function activatePlan(profile?: StudentProfile | null, planId: Subscripti
   const now = new Date();
   const today = getTodayDateString();
 
-  if (planId === 'ai_pack_50') {
-    // خرید بسته سوال: ۵۰ سوال به موجودی اضافه می‌شود بدون تغییر وضعیت VIP
+  const plan = PRICING_PLANS.find(p => p.id === planId);
+
+  if (plan?.billingType === 'consumable' || planId.startsWith('ai_pack_')) {
+    const addedCredits = plan?.creditsCount || 50;
+    // خرید بسته سوال: اعتبار سوال به موجودی اضافه می‌شود بدون تغییر وضعیت VIP
     const updatedSub: SubscriptionInfo = {
       plan: currentSub?.plan || 'free',
       isVip: currentSub?.isVip || false,
       expiresAt: currentSub?.expiresAt || null,
-      extraAiQuestions: (currentSub?.extraAiQuestions || 0) + 50,
+      extraAiQuestions: (currentSub?.extraAiQuestions || 0) + addedCredits,
       dailyAiUsed: currentSub?.dailyAiUsed || 0,
       lastAiDate: currentSub?.lastAiDate || today,
     };
@@ -189,7 +192,6 @@ export function activatePlan(profile?: StudentProfile | null, planId: Subscripti
   }
 
   // اشتراک زمانی
-  const plan = PRICING_PLANS.find(p => p.id === planId);
   const durationDays = plan?.durationDays || 30;
 
   // اگر قبلاً اشتراک فعال داشته، مهلت جدید به انتهای اشتراک فعلی اضافه می‌شود

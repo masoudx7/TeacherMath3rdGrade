@@ -1,10 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
 import { StudentProfile, ChapterId } from '../types';
-import { BADGES } from '../data/curriculum';
+import { BADGES } from '../data/playstationTrophies';
+import { evaluateTrophies } from '../utils/trophyEngine';
 import { fetchServerProfile, syncProgressToServer } from '../utils/syncManager';
+import { getLocalDateKey } from '../utils/dailyExercises';
+import { setSessionToken, clearSessionToken, getAuthHeaders, hasSessionToken } from '../utils/authSession';
+import { apiUrl } from '../utils/apiConfig';
 
-const STORAGE_KEY = 'math_tutor_3rd_profile_v3';
+const STORAGE_KEY = 'math_tutor_3rd_profile_v4';
 const ACCOUNTS_STORAGE_KEY = 'math_tutor_accounts_map_v1';
+const PARENTAL_CONSENT_KEY = 'math_tutor_parental_consent_v1';
 
 export const DEFAULT_PROFILE: StudentProfile = {
   phoneNumber: '',
@@ -52,34 +57,66 @@ export const saveAccountToStore = (userProfile: StudentProfile) => {
   }
 };
 
-import { evaluateTrophies } from '../utils/trophyEngine';
+export const finalizeProfileWithBadges = (prof: StudentProfile): StudentProfile => {
+  let working: StudentProfile = {
+    ...prof,
+    unlockedBadges: Array.isArray(prof.unlockedBadges) ? [...prof.unlockedBadges] : [],
+  };
+
+  for (let pass = 0; pass < 2; pass++) {
+    const newlyUnlockedIds = evaluateTrophies(working);
+    if (newlyUnlockedIds.length === 0) break;
+
+    const bonusStars = newlyUnlockedIds.reduce((sum, id) => {
+      const badge = BADGES.find((b) => b.id === id);
+      return sum + (badge?.bonusStars || 2);
+    }, 0);
+
+    const nextStars = (working.stars || 0) + bonusStars;
+    const nextXp = (working.xp || 0) + bonusStars * 10;
+    const nextLevel = Math.floor(nextXp / 100) + 1;
+
+    working = {
+      ...working,
+      stars: nextStars,
+      xp: nextXp,
+      level: Math.max(working.level || 1, nextLevel),
+      unlockedBadges: Array.from(new Set([...working.unlockedBadges, ...newlyUnlockedIds])),
+    };
+  }
+
+  return working;
+};
 
 export const calculateUnlockedBadges = (prof: StudentProfile): string[] => {
   const existingUnlocked = prof.unlockedBadges || [];
   const newlyUnlocked = evaluateTrophies(prof);
-  const badgeSet = new Set([...existingUnlocked, ...newlyUnlocked]);
-  return Array.from(badgeSet);
+  return Array.from(new Set([...existingUnlocked, ...newlyUnlocked]));
 };
 
-export function useStudentProfile() {
+export function useStudentProfile(onSuppressNextCelebration?: () => void) {
+  const [isParentalConsentOpen, setIsParentalConsentOpen] = useState<boolean>(() => {
+    try {
+      const consent = localStorage.getItem(PARENTAL_CONSENT_KEY);
+      return !consent;
+    } catch {
+      return true;
+    }
+  });
+
   const [profile, setProfile] = useState<StudentProfile>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        const merged = { ...DEFAULT_PROFILE, ...parsed };
-        merged.unlockedBadges = calculateUnlockedBadges(merged);
-        return merged;
+        return finalizeProfileWithBadges({ ...DEFAULT_PROFILE, ...parsed });
       }
     } catch (e) {
-      console.error('Error loading profile from localStorage:', e);
+      console.error(e);
     }
-    const initial = { ...DEFAULT_PROFILE };
-    initial.unlockedBadges = calculateUnlockedBadges(initial);
-    return initial;
+    return finalizeProfileWithBadges({ ...DEFAULT_PROFILE });
   });
 
-  // ذخیره در localStorage و همگام‌سازی ابری در هر تغییر
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
@@ -88,113 +125,106 @@ export function useStudentProfile() {
         syncProgressToServer(profile);
       }
     } catch (e) {
-      console.error('Error persisting profile:', e);
+      console.error(e);
     }
   }, [profile]);
 
-  const addStars = useCallback((count: number) => {
-    setProfile((prev) => {
-      const newStars = prev.stars + count;
-      const newXp = prev.xp + count * 10;
-      const newLevel = Math.floor(newStars / 25) + 1;
-      const updated = { ...prev, stars: newStars, xp: newXp, level: newLevel };
-      updated.unlockedBadges = calculateUnlockedBadges(updated);
-      return updated;
-    });
-  }, []);
-
-  const incrementSolved = useCallback(() => {
-    setProfile((prev) => {
-      const newSolved = prev.solvedCount + 1;
-      const updated = { ...prev, solvedCount: newSolved };
-      updated.unlockedBadges = calculateUnlockedBadges(updated);
-      return updated;
-    });
-  }, []);
-
-  const incrementScanned = useCallback(() => {
-    setProfile((prev) => {
-      const newScanned = prev.scannedImagesCount + 1;
-      const updated = { ...prev, scannedImagesCount: newScanned };
-      updated.unlockedBadges = calculateUnlockedBadges(updated);
-      return updated;
-    });
-  }, []);
-
-  const updateChapterMastery = useCallback((chapterId: ChapterId, percentage: number) => {
-    setProfile((prev) => {
-      const current = prev.chapterMastery?.[chapterId] || 0;
-      if (percentage <= current) return prev;
-      const newMastery = { ...prev.chapterMastery, [chapterId]: percentage };
-      const updated = { ...prev, chapterMastery: newMastery };
-      updated.unlockedBadges = calculateUnlockedBadges(updated);
-      return updated;
-    });
-  }, []);
-
-  const handleLogin = useCallback(async (phoneNumber: string, name?: string, serverProfile?: any) => {
-    if (serverProfile) {
-      const restored: StudentProfile = {
-        ...DEFAULT_PROFILE,
-        ...serverProfile,
-        phoneNumber,
-        isLoggedIn: true,
-        name: name && name.trim() ? name.trim() : serverProfile.name || 'دانش‌آموز کوشا',
-      };
-      restored.unlockedBadges = calculateUnlockedBadges(restored);
-      setProfile(restored);
-      saveAccountToStore(restored);
-      return;
+  const acceptParentalConsent = useCallback(() => {
+    try {
+      localStorage.setItem(
+        PARENTAL_CONSENT_KEY,
+        JSON.stringify({
+          accepted: true,
+          timestamp: new Date().toISOString(),
+          version: '1.0',
+        })
+      );
+    } catch (e) {
+      console.error('Error saving consent to localStorage:', e);
     }
 
-    try {
-      const remote = await fetchServerProfile(phoneNumber);
-      if (remote) {
-        const restored: StudentProfile = {
+    setIsParentalConsentOpen(false);
+    setProfile((prev) => {
+      const updated: StudentProfile = {
+        ...prev,
+        parentalConsentAccepted: true,
+        parentalConsentDate: new Date().toISOString(),
+      };
+      saveAccountToStore(updated);
+      if (updated.phoneNumber && updated.isLoggedIn) {
+        syncProgressToServer(updated).catch(() => {});
+      }
+      return updated;
+    });
+  }, []);
+
+  const handleLoginSuccess = useCallback(
+    async (phoneNumber: string, name?: string, serverProfile?: any, token?: string) => {
+      if (token) {
+        setSessionToken(token);
+      }
+
+      const syncConsentFromRemote = (remoteData?: any) => {
+        if (remoteData?.parentalConsentAccepted) {
+          try {
+            localStorage.setItem(
+              PARENTAL_CONSENT_KEY,
+              JSON.stringify({
+                accepted: true,
+                timestamp: remoteData.parentalConsentDate || new Date().toISOString(),
+                version: '1.0',
+              })
+            );
+          } catch {}
+          setIsParentalConsentOpen(false);
+        }
+      };
+
+      const applyRestored = (source: any) => {
+        const restoredProfile = finalizeProfileWithBadges({
           ...DEFAULT_PROFILE,
-          ...remote,
+          ...source,
           phoneNumber,
           isLoggedIn: true,
-          name: name && name.trim() ? name.trim() : remote.name || 'دانش‌آموز کوشا',
-        };
-        restored.unlockedBadges = calculateUnlockedBadges(restored);
-        setProfile(restored);
-        saveAccountToStore(restored);
+          name: name && name.trim() ? name.trim() : source?.name || 'دانش‌آموز کوشا',
+        });
+        onSuppressNextCelebration?.();
+        setProfile(restoredProfile);
+        saveAccountToStore(restoredProfile);
+      };
+
+      if (serverProfile) {
+        syncConsentFromRemote(serverProfile);
+        applyRestored(serverProfile);
         return;
       }
-    } catch (e) {
-      console.warn('Could not fetch server profile:', e);
-    }
 
-    const accounts = getSavedAccountsMap();
-    const existing = accounts[phoneNumber];
-    if (existing) {
-      const restored = {
-        ...existing,
-        phoneNumber,
-        isLoggedIn: true,
-        name: name && name.trim() ? name.trim() : existing.name || 'دانش‌آموز کوشا',
-      };
-      restored.unlockedBadges = calculateUnlockedBadges(restored);
-      setProfile(restored);
-      saveAccountToStore(restored);
-    } else {
-      const newProf: StudentProfile = {
-        ...DEFAULT_PROFILE,
-        phoneNumber,
-        isLoggedIn: true,
-        name: name && name.trim() ? name.trim() : 'دانش‌آموز کوشا',
-      };
-      newProf.unlockedBadges = calculateUnlockedBadges(newProf);
-      setProfile(newProf);
-      saveAccountToStore(newProf);
-    }
-  }, []);
+      try {
+        const remote = await fetchServerProfile(phoneNumber);
+        if (remote) {
+          syncConsentFromRemote(remote);
+          applyRestored(remote);
+          return;
+        }
+      } catch (e) {
+        console.warn('Could not fetch server profile on login:', e);
+      }
+
+      const accounts = getSavedAccountsMap();
+      const existingAccount = accounts[phoneNumber];
+      applyRestored(existingAccount || DEFAULT_PROFILE);
+    },
+    [onSuppressNextCelebration]
+  );
 
   const handleLogout = useCallback(() => {
-    if (profile.phoneNumber && profile.isLoggedIn) {
-      saveAccountToStore(profile);
-      syncProgressToServer(profile);
+    const authHeaders = getAuthHeaders();
+    const shouldRevokeRemote = hasSessionToken();
+    const shouldSyncRemote = Boolean(profile.phoneNumber && profile.isLoggedIn);
+    const snapshot = { ...profile };
+
+    if (shouldSyncRemote) {
+      saveAccountToStore(snapshot);
     }
 
     const resetProfile: StudentProfile = {
@@ -202,25 +232,121 @@ export function useStudentProfile() {
       name: 'دانش‌آموز مهمان',
       isLoggedIn: false,
       phoneNumber: '',
+      unlockedBadges: [],
     };
-    resetProfile.unlockedBadges = [];
+    onSuppressNextCelebration?.();
     setProfile(resetProfile);
+    clearSessionToken();
 
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(resetProfile));
     } catch (e) {
       console.error(e);
     }
-  }, [profile]);
+
+    if (shouldRevokeRemote) {
+      void (async () => {
+        try {
+          if (shouldSyncRemote) {
+            await syncProgressToServer(snapshot);
+          }
+        } catch {
+          // ignore best-effort sync errors during logout
+        }
+        try {
+          await fetch(apiUrl('/api/auth/logout'), {
+            method: 'POST',
+            headers: authHeaders,
+          });
+        } catch {
+          // ignore network errors when revoking session
+        }
+      })();
+    }
+  }, [profile, onSuppressNextCelebration]);
+
+  const addStars = useCallback((count: number) => {
+    setProfile((prev) => {
+      const newStars = prev.stars + count;
+      const newXp = prev.xp + count * 10;
+      const newLevel = Math.floor(newXp / 100) + 1;
+      return finalizeProfileWithBadges({
+        ...prev,
+        stars: newStars,
+        xp: newXp,
+        level: Math.max(prev.level || 1, newLevel),
+      });
+    });
+  }, []);
+
+  const incrementSolved = useCallback(() => {
+    setProfile((prev) =>
+      finalizeProfileWithBadges({
+        ...prev,
+        solvedCount: (prev.solvedCount || 0) + 1,
+      })
+    );
+  }, []);
+
+  const incrementScanned = useCallback(() => {
+    setProfile((prev) =>
+      finalizeProfileWithBadges({
+        ...prev,
+        scannedImagesCount: (prev.scannedImagesCount || 0) + 1,
+      })
+    );
+  }, []);
+
+  const recordHistory = useCallback((chapterId: ChapterId, score: number, total: number) => {
+    setProfile((prev) => {
+      const newMastery = { ...prev.chapterMastery };
+      const currentVal = newMastery[chapterId] || 50;
+      const perfPercent = Math.round((score / Math.max(1, total)) * 100);
+      newMastery[chapterId] = Math.min(100, Math.round((currentVal + perfPercent) / 2));
+
+      return finalizeProfileWithBadges({
+        ...prev,
+        chapterMastery: newMastery,
+        history: [
+          ...prev.history,
+          {
+            date: new Date().toLocaleDateString('fa-IR'),
+            chapterId,
+            score,
+            total,
+          },
+        ],
+      });
+    });
+  }, []);
+
+  const updateProfile = useCallback((updated: Partial<StudentProfile>) => {
+    setProfile((prev) => finalizeProfileWithBadges({ ...prev, ...updated }));
+  }, []);
+
+  const recordDailyHabitStreak = useCallback((newHabitStreak: number) => {
+    const todayKey = getLocalDateKey();
+    setProfile((prev) =>
+      finalizeProfileWithBadges({
+        ...prev,
+        streakDays: Math.max(prev.streakDays || 1, newHabitStreak),
+        lastActiveDate: todayKey,
+      })
+    );
+  }, []);
 
   return {
     profile,
     setProfile,
+    isParentalConsentOpen,
+    acceptParentalConsent,
+    handleLoginSuccess,
+    handleLogout,
     addStars,
     incrementSolved,
     incrementScanned,
-    updateChapterMastery,
-    handleLogin,
-    handleLogout,
+    recordHistory,
+    updateProfile,
+    recordDailyHabitStreak,
   };
 }

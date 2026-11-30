@@ -4,6 +4,7 @@ import { CHAPTERS } from '../data/curriculum';
 import { playSound } from '../utils/sound';
 import { speakPersianText, stopPersianSpeech } from '../utils/speech';
 import { apiUrl } from '../utils/apiConfig';
+import { getAuthHeaders, hasSessionToken } from '../utils/authSession';
 import { 
   BookMarked, 
   CheckCircle2, 
@@ -115,10 +116,12 @@ export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
     }
   }, [mistakes]);
 
-  // Sync from server API if user is logged in (merge without overwriting newer local mistakes)
+  // Sync from server API if user is authenticated with a verified session token
   useEffect(() => {
-    if (!userId || userId === 'default_user' || userId === 'guest_student') return;
-    fetch(apiUrl(`/api/user/mistakes/${encodeURIComponent(userId)}`))
+    if (!userId || userId === 'default_user' || userId === 'guest_student' || !hasSessionToken()) return;
+    fetch(apiUrl(`/api/user/mistakes/${encodeURIComponent(userId)}`), {
+      headers: getAuthHeaders(),
+    })
       .then(res => (res.ok ? res.json() : null))
       .then(data => {
         if (!data || !Array.isArray(data.mistakes) || data.mistakes.length === 0) return;
@@ -206,12 +209,14 @@ export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
       });
       setMistakes(updated);
 
-      // Inform server
-      fetch(apiUrl('/api/user/mistakes/resolve'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, mistakeId: m.id })
-      }).catch(err => console.warn(err));
+      // Inform server only when user has an authenticated session
+      if (hasSessionToken()) {
+        fetch(apiUrl('/api/user/mistakes/resolve'), {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ userId, mistakeId: m.id })
+        }).catch(err => console.warn(err));
+      }
 
       setTimeout(() => {
         setActiveRetryId(null);
