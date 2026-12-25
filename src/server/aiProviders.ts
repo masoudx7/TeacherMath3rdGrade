@@ -16,31 +16,8 @@ export const PRIMARY_MODELS = [
   'gemini-flash-latest',
 ];
 
-export const IMAGE_SOLVER_SYSTEM_INSTRUCTION =
-  'تو «استاد دانا» معلم ریاضی سوم دبستان ایران هستی. تصویر تمرین را با دقت بخوان، گام‌به‌گام با زبان ساده و ارقام فارسی (۰-۹) حل کن، جواب نهایی را مشخص کن و یک سوال تمرینی مشابه کوتاه بده.';
-
 export const DAILY_TIP_SYSTEM_INSTRUCTION =
   'معلم شاد ریاضی سوم دبستان ایران؛ فقط یک نکته کوتاه ۲ جمله‌ای با ایموجی و ارقام فارسی بنویس.';
-
-export function parseBase64Image(dataUrl: string, defaultMime = 'image/png') {
-  let cleanBase64 = dataUrl ? dataUrl.trim() : '';
-  let mimeType = defaultMime;
-
-  if (cleanBase64.includes(';base64,')) {
-    const parts = cleanBase64.split(';base64,');
-    const headerMatch = parts[0].match(/data:(.*?)$/);
-    if (headerMatch && headerMatch[1]) {
-      mimeType = headerMatch[1];
-    }
-    cleanBase64 = parts[1];
-  } else if (cleanBase64.includes(',')) {
-    const parts = cleanBase64.split(',');
-    cleanBase64 = parts[1];
-  }
-
-  cleanBase64 = cleanBase64.replace(/\s/g, '');
-  return { cleanBase64, mimeType };
-}
 
 export function getAIClient() {
   const apiKey = process.env.GEMINI_API_KEY;

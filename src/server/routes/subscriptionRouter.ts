@@ -88,6 +88,7 @@ async function verifyAndApplyStorePurchase(params: {
   authority?: string;
   developerPayload?: string;
   intentId?: string;
+  requireDeveloperPayloadOrIntent?: boolean;
 }): Promise<{
   ok: boolean;
   statusCode: number;
@@ -96,7 +97,7 @@ async function verifyAndApplyStorePurchase(params: {
   transaction?: VerifiedTransactionRecord;
   profile?: any;
 }> {
-  const { userId, provider } = params;
+  const { userId, provider, requireDeveloperPayloadOrIntent = false } = params;
   let plan = params.planId ? findPricingPlanById(params.planId) : undefined;
   if (!plan && params.sku) {
     plan = findPricingPlanBySku(params.sku);
@@ -105,32 +106,12 @@ async function verifyAndApplyStorePurchase(params: {
     return { ok: false, statusCode: 400, error: 'طرح یا شناسه محصول معتبر نیست.' };
   }
 
-  const resolvedSku = resolvePlanSku(plan, provider);
-  let matchedIntent = params.intentId ? await paymentStore.getIntent(params.intentId) : null;
-
-  if (params.developerPayload) {
-    const payloadCheck = verifySignedDeveloperPayload(params.developerPayload, {
-      userId,
-      planId: plan.id,
-      provider,
-    });
-    if (!payloadCheck.valid) {
-      return {
-        ok: false,
-        statusCode: 403,
-        error: 'امضای امنیتی رسید خرید نامعتبر است یا متعلق به این حساب کاربری نیست.',
-      };
-    }
-    if (!matchedIntent && payloadCheck.claims?.iid) {
-      matchedIntent = await paymentStore.getIntent(payloadCheck.claims.iid);
-    }
-  }
-
   const rawTokenOrRef = (params.purchaseToken || params.authority || '').trim();
   if (!rawTokenOrRef) {
     return { ok: false, statusCode: 400, error: 'توکن یا کد پیگیری تراکنش ارسال نشده است.' };
   }
 
+  // ۱. بررسی ضد تکرار / سرقت رسید پیش از هر چیز (پاسخ 409 برای حساب غیر یا 200 idempotent برای مالک)
   const receiptKey = buildReceiptKey(provider, rawTokenOrRef);
   const existingTx = await paymentStore.getVerifiedByReceiptKey(receiptKey);
   if (existingTx) {
@@ -148,6 +129,61 @@ async function verifyAndApplyStorePurchase(params: {
       alreadyProcessed: true,
       transaction: existingTx,
       profile: existingProfile,
+    };
+  }
+
+  const resolvedSku = resolvePlanSku(plan, provider);
+  let matchedIntent = params.intentId ? await paymentStore.getIntent(params.intentId) : null;
+  let payloadVerified = false;
+
+  if (params.developerPayload) {
+    const payloadCheck = verifySignedDeveloperPayload(params.developerPayload, {
+      userId,
+      planId: plan.id,
+      provider,
+    });
+    if (!payloadCheck.valid) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'امضای امنیتی رسید خرید نامعتبر است یا متعلق به این حساب کاربری نیست.',
+      };
+    }
+    payloadVerified = true;
+    if (!matchedIntent && payloadCheck.claims?.iid) {
+      matchedIntent = await paymentStore.getIntent(payloadCheck.claims.iid);
+    }
+  }
+
+  if (matchedIntent) {
+    if (
+      matchedIntent.userId !== userId ||
+      matchedIntent.planId !== plan.id ||
+      matchedIntent.provider !== provider
+    ) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'پیش‌فاکتور انتخاب‌شده با حساب کاربری، طرح یا درگاه پرداخت مطابقت ندارد.',
+      };
+    }
+    if (
+      matchedIntent.status === 'expired' ||
+      (matchedIntent.expiresAt && new Date(matchedIntent.expiresAt).getTime() < Date.now())
+    ) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'مهلت این پیش‌فاکتور پرداخت به پایان رسیده است. لطفاً مجدداً خرید را آغاز کنید.',
+      };
+    }
+  }
+
+  if (requireDeveloperPayloadOrIntent && !payloadVerified && !matchedIntent) {
+    return {
+      ok: false,
+      statusCode: 400,
+      error: 'امضای امنیتی پیش‌فاکتور (developerPayload) یا شناسه سفارش معتبر ارسال نشده است.',
     };
   }
 
@@ -457,6 +493,7 @@ export function createSubscriptionRouter() {
         authority,
         developerPayload,
         intentId,
+        requireDeveloperPayloadOrIntent: true,
       });
 
       if (!result.ok) {
@@ -515,6 +552,7 @@ export function createSubscriptionRouter() {
           sku: item.sku,
           purchaseToken: item.purchaseToken,
           developerPayload: item.developerPayload,
+          requireDeveloperPayloadOrIntent: false,
         });
 
         if (outcome.ok) {
@@ -658,6 +696,7 @@ export function createSubscriptionRouter() {
         purchaseToken: tokenOrRef || `sandbox_manual_${Date.now()}`,
         developerPayload,
         intentId,
+        requireDeveloperPayloadOrIntent: !isSandboxBillingAllowed() || provider !== 'manual',
       });
 
       if (!result.ok) {

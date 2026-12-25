@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { StudentProfile, SubscriptionPlanId } from '../types';
-import { PRICING_PLANS, DISCOUNT_COUPONS } from '../data/pricingPlans';
+import { PRICING_PLANS } from '../data/pricingPlans';
 import { formatToman } from '../utils/subscriptionManager';
 import {
   getPaymentProvider,
@@ -74,6 +74,10 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleEsc);
     detectStoreAvailability()
       .then((info) => {
         if (!active) return;
@@ -83,8 +87,9 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       .catch(() => {});
     return () => {
       active = false;
+      window.removeEventListener('keydown', handleEsc);
     };
-  }, [isOpen]);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -120,14 +125,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         playSound('wrong', soundEnabled);
       }
     } catch {
-      const localCoupon = DISCOUNT_COUPONS[code];
-      if (localCoupon) {
-        setAppliedCoupon({ code, percent: localCoupon.percent, label: localCoupon.label });
-        playSound('correct', soundEnabled);
-      } else {
-        setCouponError('کد تخفیف معتبر نیست.');
-        playSound('wrong', soundEnabled);
-      }
+      setCouponError('ارتباط با سرور برای بررسی کد تخفیف برقرار نشد؛ لطفاً دوباره تلاش کنید.');
+      playSound('wrong', soundEnabled);
     } finally {
       setCouponLoading(false);
     }
@@ -227,7 +226,12 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-fade-in overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-fade-in overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-label="اشتراک طلایی استاد دانا"
+    >
       <div
         className="clay-card max-w-4xl w-full max-h-[92vh] overflow-y-auto relative flex flex-col"
         onClick={(e) => e.stopPropagation()}
@@ -235,10 +239,12 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         {/* Header Ribbon */}
         <div className="bg-gradient-to-r from-amber-300 via-[#FCD34D] to-orange-300 p-5 sm:p-6 text-[#26354D] text-center relative overflow-hidden shrink-0">
           <button
+            type="button"
             onClick={() => {
               playSound('click', soundEnabled);
               onClose();
             }}
+            aria-label="بستن پنجره اشتراک"
             className="absolute top-4 left-4 w-9 h-9 rounded-full bg-white/60 hover:bg-white text-[#26354D] flex items-center justify-center transition-all cursor-pointer z-10 shadow-xs"
             title="بستن"
           >
@@ -254,7 +260,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             بازگشایی تمامی فصل‌ها و معلم هوشمند ۲۴ ساعته
           </h2>
           <p className="text-xs sm:text-sm text-[#26354D]/80 font-semibold max-w-2xl mx-auto">
-            با یک‌بار خرید امن از کافه‌بازار، مایکت یا درگاه بانکی، تمام ۸ فصل کتاب ریاضی سوم، اسکن تکالیف و کارنامه اولیا فعال می‌شود.
+            با یک‌بار خرید امن از کافه‌بازار، مایکت یا درگاه بانکی، فصل‌های ۳ تا ۸ (فصل‌های ۱ و ۲ رایگانند)، بازی‌های تعاملی، تا ۱۰۰ پرسش روزانه و کارنامه اولیا فعال می‌شود.
           </p>
         </div>
 
@@ -291,9 +297,9 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
           <div className="p-4 sm:p-6 space-y-6">
             {/* Phone Login Gate Prompt for Receipt Safety */}
             {!isAuthenticated && (
-              <div className="bg-indigo-50 border-2 border-indigo-200 rounded-2xl p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5 text-xs text-indigo-950 font-bold leading-relaxed">
-                  <Smartphone className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+              <div className="clay-inset p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5 text-xs text-[#26354D] font-bold leading-relaxed">
+                  <Smartphone className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <span>
                     برای اینکه اشتراک خریداری‌شده با تعویض گوشی یا پاک شدن حافظه از بین نرود، ابتدا با شماره موبایل وارد شوید.
                   </span>
@@ -302,7 +308,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                   <button
                     type="button"
                     onClick={onRequestPhoneAuth}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shrink-0 transition-colors cursor-pointer"
+                    className="clay-btn-primary px-4 py-2 rounded-xl text-xs font-bold shrink-0 cursor-pointer"
                   >
                     ورود سریع با موبایل
                   </button>
@@ -311,9 +317,9 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             )}
 
             {/* Payment Gateway Selector */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
-              <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                <CreditCard className="w-4 h-4 text-indigo-600" />
+            <div className="clay-inset flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5">
+              <span className="text-xs font-bold text-[#26354D] flex items-center gap-1.5">
+                <CreditCard className="w-4 h-4 text-amber-600" />
                 روش پرداخت امن:
               </span>
               <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
@@ -490,7 +496,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                       </div>
 
                       <ul className="space-y-1.5 pt-3 text-xs text-slate-600 font-medium">
-                        {plan.features.slice(0, 4).map((f, i) => (
+                        {plan.features.map((f, i) => (
                           <li key={i} className="flex items-start gap-1.5">
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
                             <span>{f}</span>
@@ -518,10 +524,10 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             {/* Consumable Question Packs (No Expiry) */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs sm:text-sm font-black text-slate-700">
+                <h4 className="text-xs sm:text-sm font-extrabold text-[#26354D]">
                   بسته‌های شارژ سوال هوش مصنوعی (بدون تاریخ انقضا)
                 </h4>
-                <span className="text-[11px] font-bold text-indigo-700">
+                <span className="text-[11px] font-bold text-amber-800">
                   مناسب استفاده همراه با نسخه رایگان
                 </span>
               </div>
@@ -537,26 +543,26 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                       }}
                       className={`rounded-2xl p-3.5 transition-all cursor-pointer flex flex-col justify-between gap-2 ${
                         isSelected
-                          ? 'clay-card ring-2 ring-indigo-500 bg-indigo-50/60'
+                          ? 'clay-card ring-2 ring-amber-400 bg-amber-50/60'
                           : 'clay-soft hover:bg-white'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <span className="text-xs font-black text-slate-800 block">{pack.title}</span>
+                          <span className="text-xs font-extrabold text-[#26354D] block">{pack.title}</span>
                           <span className="text-[11px] text-slate-500">{pack.subtitle}</span>
                         </div>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 shrink-0">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 shrink-0 tabular-nums">
                           +{pack.creditsCount?.toLocaleString('fa-IR')} سوال
                         </span>
                       </div>
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                        <span className="text-sm font-black text-slate-900">
+                      <div className="flex items-center justify-between pt-2 border-t border-amber-100/70">
+                        <span className="text-sm font-extrabold text-[#26354D] tabular-nums">
                           {formatToman(pack.priceToman)}
                         </span>
                         <span
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                            isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'
+                            isSelected ? 'clay-btn-primary' : 'bg-slate-100 text-slate-600'
                           }`}
                         >
                           {isSelected ? 'انتخاب‌شده' : 'انتخاب'}
@@ -569,7 +575,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             </div>
 
             {/* Coupon Code Section */}
-            <div className="bg-[#FFF9E5] border-2 border-[#FFEAA7] rounded-2xl p-4 space-y-2">
+            <div className="bg-[#FFF9E5] border border-[#FFEAA7] rounded-2xl p-4 space-y-2">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <div className="relative flex-1">
                   <Tag className="w-4 h-4 text-amber-600 absolute right-3 top-1/2 -translate-y-1/2" />
@@ -578,14 +584,14 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                     value={couponCode}
                     onChange={(e) => setCouponCode(e.target.value)}
                     placeholder="کد تخفیف دارید؟ (مثال: BAZAAR یا MYKET یا OSTAD)"
-                    className="w-full pr-9 pl-3 py-2 bg-white border border-amber-300 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full pr-9 pl-3 py-2 bg-white border border-amber-300 rounded-xl text-xs font-bold text-[#26354D] focus:outline-none focus:ring-2 focus:ring-amber-400"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={handleApplyCoupon}
                   disabled={couponLoading || !couponCode.trim()}
-                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs disabled:opacity-50 transition-all cursor-pointer shrink-0"
+                  className="clay-btn-warm px-4 py-2 rounded-xl font-bold text-xs disabled:opacity-50 cursor-pointer shrink-0"
                 >
                   {couponLoading ? 'در حال بررسی...' : 'اعمال تخفیف'}
                 </button>
@@ -594,30 +600,30 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
               {appliedCoupon && (
                 <div className="flex items-center justify-between text-xs text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-xl px-3 py-1.5 font-bold">
                   <span>
-                    ✅ {appliedCoupon.label} ({appliedCoupon.percent}٪ تخفیف)
+                    ✅ {appliedCoupon.label} ({appliedCoupon.percent.toLocaleString('fa-IR')}٪ تخفیف)
                   </span>
-                  <span>-{formatToman(couponDiscountAmount)}</span>
+                  <span className="tabular-nums">-{formatToman(couponDiscountAmount)}</span>
                 </div>
               )}
 
-              {couponError && <p className="text-xs text-red-600 font-bold">{couponError}</p>}
+              {couponError && <p className="text-xs text-rose-600 font-bold">{couponError}</p>}
             </div>
 
             {/* Price Summary & Payment CTA */}
-            <div className="bg-slate-900 text-white rounded-3xl p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-slate-700/60 pb-3">
+            <div className="bg-gradient-to-br from-[#2B3D5B] to-[#203048] text-[#FFFBF2] rounded-3xl p-5 space-y-4 shadow-md">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-white/15 pb-3">
                 <div>
-                  <span className="text-xs text-slate-400 font-medium">پلن انتخابی شما:</span>
-                  <h4 className="text-base font-black text-amber-300">{selectedPlan.title}</h4>
+                  <span className="text-xs text-amber-100/75 font-medium">پلن انتخابی شما:</span>
+                  <h4 className="text-base font-extrabold text-amber-300">{selectedPlan.title}</h4>
                 </div>
-                <div className="text-left sm:text-right">
+                <div className="text-left sm:text-right tabular-nums">
                   {appliedCoupon && (
-                    <span className="text-xs text-slate-400 line-through block">
+                    <span className="text-xs text-amber-100/60 line-through block">
                       {formatToman(basePrice)}
                     </span>
                   )}
                   <div className="flex items-baseline gap-1.5">
-                    <span className="text-2xl sm:text-3xl font-black text-white">
+                    <span className="text-2xl sm:text-3xl font-extrabold text-white">
                       {finalPrice.toLocaleString('fa-IR')}
                     </span>
                     <span className="text-xs text-amber-300 font-bold">تومان</span>
@@ -627,7 +633,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
 
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center gap-2 text-[11px] text-slate-300 font-medium">
+                  <div className="flex items-center gap-2 text-[11px] text-amber-50/85 font-medium">
                     <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                     <span>تایید آنی تراکنش سمت سرور و ضمانت بازگشت وجه تا ۷ روز</span>
                   </div>
@@ -646,9 +652,9 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                   type="button"
                   onClick={() => runPurchaseWithProvider(selectedPlatform)}
                   disabled={isProcessing}
-                  className="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-amber-500 hover:from-amber-500 hover:to-orange-600 text-white font-black text-sm sm:text-base shadow-lg shadow-orange-500/30 hover:scale-105 active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="clay-btn-warm w-full sm:w-auto px-8 py-3.5 rounded-2xl font-extrabold text-sm sm:text-base cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
                 >
-                  <Crown className="w-5 h-5 fill-white" />
+                  <Crown className="w-5 h-5 fill-[#26354D]" />
                   <span>
                     {isProcessing
                       ? 'در حال اتصال به درگاه...'
@@ -662,7 +668,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-500 pt-2 border-t border-slate-100">
               <div className="flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-amber-500 shrink-0" />
-                <span>شامل فصل‌های ۳، ۴، ۵، ۶، ۷ و ۸ ریاضی سوم دبستان</span>
+                <span>بازگشایی فصل‌های ۳ تا ۸ (فصل‌های ۱ و ۲ رایگان هستند)</span>
               </div>
               <div className="flex items-center gap-2">
                 <Zap className="w-4 h-4 text-amber-500 shrink-0" />

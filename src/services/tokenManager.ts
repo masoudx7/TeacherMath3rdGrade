@@ -7,11 +7,11 @@ import type { Request } from 'express';
 import { StudentProfile } from '../types';
 import { FREE_DAILY_AI_LIMIT, isUserVip } from '../utils/subscriptionManager';
 import { extractVerifiedUserFromRequest } from '../server/authMiddleware';
+import { getTehranDateKey, getTehranNextMidnightIso } from '../utils/tehranDate';
 
 export type AiProvider = 'gemini' | 'groq' | 'deepseek';
 export type AiEndpointTag =
   | 'tutor_chat'
-  | 'solve_image'
   | 'generate_quiz'
   | 'question_bank'
   | 'daily_tip'
@@ -20,7 +20,8 @@ export type AiEndpointTag =
 export interface ResolvedIdentity {
   userId: string | null;
   ip: string;
-  trackingKeys: string[]; // Enforces both verified userId (if present) and IP bucket
+  trackingKeys: string[]; // Per-user or per-session keys subject to dailyLimit
+  cgnatIpKey?: string; // Optional shared carrier IP bucket with higher CGNAT ceiling for guests
   primaryKey: string;
   maskedKey: string;
 }
@@ -67,28 +68,28 @@ function parsePositiveInt(envVal: string | undefined, fallback: number): number 
 }
 
 export function getTokenManagerConfig() {
+  const freeDailyRequests = parsePositiveInt(process.env.DAILY_FREE_AI_LIMIT, FREE_DAILY_AI_LIMIT);
   return {
-    freeDailyRequests: parsePositiveInt(process.env.DAILY_FREE_AI_LIMIT, FREE_DAILY_AI_LIMIT),
+    freeDailyRequests,
     vipDailyRequests: parsePositiveInt(process.env.DAILY_VIP_AI_LIMIT, 100),
     freeDailyTokens: parsePositiveInt(process.env.DAILY_FREE_AI_TOKEN_LIMIT, 35_000),
     vipDailyTokens: parsePositiveInt(process.env.DAILY_VIP_AI_TOKEN_LIMIT, 300_000),
     globalDailyRequests: parsePositiveInt(process.env.DAILY_GLOBAL_AI_REQUEST_LIMIT, 1_500),
     globalDailyTokens: parsePositiveInt(process.env.DAILY_GLOBAL_AI_TOKEN_LIMIT, 2_000_000),
+    // Shared CGNAT mobile IP ceiling protects carriers/households on the same IP from premature lockout
+    guestCgnatIpDailyRequests: parsePositiveInt(
+      process.env.DAILY_GUEST_IP_CEILING,
+      Math.max(freeDailyRequests * 6, 42)
+    ),
   };
 }
 
 function getTodayDateKey(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return getTehranDateKey();
 }
 
 function getNextMidnightIso(): string {
-  const now = new Date();
-  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
-  return next.toISOString();
+  return getTehranNextMidnightIso();
 }
 
 function sanitizeKeySegment(raw: string): string {
@@ -198,8 +199,29 @@ class ServerTokenManager {
     return nextMem;
   }
 
+  private async decrCounter(key: string, amount: number = 1): Promise<number> {
+    this.rollDateIfNeeded();
+    const nextMem = Math.max(0, (this.memoryCounters.get(key) || 0) - amount);
+    this.memoryCounters.set(key, nextMem);
+
+    const kv = await getSafeKv();
+    if (kv && typeof kv.get === 'function' && typeof kv.set === 'function') {
+      try {
+        const currentRaw = await kv.get(key);
+        const current = Math.max(0, Number(currentRaw) || 0);
+        const clamped = Math.max(0, current - amount);
+        await kv.set(key, clamped, { ex: DAY_TTL_SECONDS });
+        return clamped;
+      } catch (err) {
+        console.warn('[TokenManager] KV decr failed, keeping clamped memory counter:', err);
+      }
+    }
+
+    return nextMem;
+  }
+
   /**
-   * استخراج امن شناسه تاییدشده کاربر (فقط از JWT معتبر) و IP جهت جلوگیری از جعل هویت و سرقت سهمیه VIP
+   * استخراج امن شناسه تاییدشده کاربر (فقط از JWT معتبر) یا نشست مهمان + سقف CGNAT آی‌پی
    */
   resolveIdentity(req: Request): ResolvedIdentity {
     const forwarded = req.headers['x-forwarded-for'];
@@ -214,17 +236,36 @@ class ServerTokenManager {
     // Never trust unverified req.body.phoneNumber / req.body.userId / x-user-id for VIP identity
     const verifiedUser = extractVerifiedUserFromRequest(req as any);
     const cleanUser = verifiedUser ? sanitizeKeySegment(verifiedUser) : null;
-    const trackingKeys = cleanUser ? [`u_${cleanUser}`, `ip_${cleanIp}`] : [`ip_${cleanIp}`];
-    const maskedKey = cleanUser
-      ? `u_${cleanUser.slice(0, 4)}***${cleanUser.slice(-4)}`
-      : `ip_${cleanIp.slice(0, 12)}`;
+
+    if (cleanUser) {
+      const trackingKeys = [`u_${cleanUser}`];
+      return {
+        userId: cleanUser,
+        ip: cleanIp,
+        trackingKeys,
+        cgnatIpKey: `ip_${cleanIp}`,
+        primaryKey: trackingKeys[0],
+        maskedKey: `u_${cleanUser.slice(0, 4)}***${cleanUser.slice(-4)}`,
+      };
+    }
+
+    const rawClientSession = req.headers['x-client-session'];
+    const sessionStr = Array.isArray(rawClientSession) ? rawClientSession[0] : rawClientSession;
+    const validSession =
+      typeof sessionStr === 'string' && /^[a-zA-Z0-9_-]{12,64}$/.test(sessionStr.trim())
+        ? sessionStr.trim()
+        : null;
+
+    const trackingKeys = validSession ? [`sess_${validSession}`] : [`ip_${cleanIp}`];
+    const cgnatIpKey = validSession ? `ip_${cleanIp}` : undefined;
 
     return {
-      userId: cleanUser,
+      userId: null,
       ip: cleanIp,
       trackingKeys,
+      cgnatIpKey,
       primaryKey: trackingKeys[0],
-      maskedKey,
+      maskedKey: validSession ? `sess_${validSession.slice(0, 8)}` : `ip_${cleanIp.slice(0, 12)}`,
     };
   }
 
@@ -252,12 +293,20 @@ class ServerTokenManager {
 
     const requestsUsed = Math.max(0, ...reqCounts);
     const tokensUsedToday = Math.max(0, ...tokCounts);
+    const cgnatIpReqs =
+      !vip && identity.cgnatIpKey
+        ? await this.getCounter(`tm:req:${today}:${identity.cgnatIpKey}`)
+        : 0;
     const globalReqs = await this.getCounter(`tm:global:req:${today}`);
     const globalToks = await this.getCounter(`tm:global:tok:${today}`);
 
     const resetAtIso = getNextMidnightIso();
 
-    if (globalReqs >= cfg.globalDailyRequests || globalToks >= cfg.globalDailyTokens) {
+    if (
+      globalReqs >= cfg.globalDailyRequests ||
+      globalToks >= cfg.globalDailyTokens ||
+      (!vip && identity.cgnatIpKey && cgnatIpReqs >= cfg.guestCgnatIpDailyRequests)
+    ) {
       return {
         allowed: false,
         reason: 'GLOBAL_DAILY_BUDGET_LIMIT',
@@ -335,10 +384,14 @@ class ServerTokenManager {
     }
 
     const today = this.rollDateIfNeeded();
-    await Promise.all([
+    const incrOps: Promise<number>[] = [
       ...identity.trackingKeys.map((k) => this.incrCounter(`tm:req:${today}:${k}`, 1)),
       this.incrCounter(`tm:global:req:${today}`, 1),
-    ]);
+    ];
+    if (identity.cgnatIpKey) {
+      incrOps.push(this.incrCounter(`tm:req:${today}:${identity.cgnatIpKey}`, 1));
+    }
+    await Promise.all(incrOps);
 
     const newUsed = status.requestsUsed + 1;
     return {
@@ -346,6 +399,22 @@ class ServerTokenManager {
       requestsUsed: newUsed,
       remainingRequests: Math.max(0, status.dailyLimit - newUsed),
     };
+  }
+
+  /**
+   * بازگرداندن یک سهمیه رزروشده در صورت شکست کامل همه ارائه‌دهندگان هوش مصنوعی
+   */
+  async refundRequest(identity: ResolvedIdentity, endpoint: AiEndpointTag): Promise<void> {
+    const today = this.rollDateIfNeeded();
+    const decrOps: Promise<number>[] = [
+      ...identity.trackingKeys.map((k) => this.decrCounter(`tm:req:${today}:${k}`, 1)),
+      this.decrCounter(`tm:global:req:${today}`, 1),
+    ];
+    if (identity.cgnatIpKey) {
+      decrOps.push(this.decrCounter(`tm:req:${today}:${identity.cgnatIpKey}`, 1));
+    }
+    await Promise.all(decrOps);
+    console.info(`[TokenManager] Refunded reserved request for ${endpoint} (${identity.maskedKey})`);
   }
 
   /**

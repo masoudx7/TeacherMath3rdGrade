@@ -48,11 +48,22 @@ const CHAPTER_LINE_COLORS: Record<ChapterId, string> = {
   patterns: '#D97706',
   place_value: '#0284C7',
   fractions: '#059669',
-  multiplication_division: '#7C3AED',
+  multiplication_division: '#26354D',
   perimeter_area: '#E11D48',
   regrouping: '#0D9488',
   statistics: '#EA580C',
-  advanced_multiplication: '#4F46E5',
+  advanced_multiplication: '#B45309',
+};
+
+const SHORT_RADAR_LABELS: Record<ChapterId, string> = {
+  patterns: 'الگوها',
+  place_value: 'ارزش مکانی',
+  fractions: 'کسرها',
+  multiplication_division: 'ضرب و تقسیم',
+  perimeter_area: 'محیط و مساحت',
+  regrouping: 'جمع و تفریق',
+  statistics: 'آمار و احتمال',
+  advanced_multiplication: 'ضرب بزرگ‌تر',
 };
 
 function toNormalizedDateToken(input: string): string {
@@ -107,7 +118,7 @@ const WeeklyChapterTooltip: React.FC<{
               <span className="truncate">{entry.name}</span>
             </span>
             <span className="font-extrabold text-[#26354D] tabular-nums shrink-0">
-              {entry.value}%
+              {Number(entry.value || 0).toLocaleString('fa-IR')}٪
             </span>
           </div>
         ))}
@@ -137,27 +148,22 @@ export const ProgressDashboard: React.FC<ProgressDashboardProps> = ({
     return unlockedList.length > 0 ? unlockedList[unlockedList.length - 1] : null;
   }, [profile.featuredBadgeId, unlockedSet]);
 
-  // Radar Data for chapter mastery
+  // Radar Data for chapter mastery (honest zero when unattempted)
   const radarData = CHAPTERS.map(ch => ({
-    subject: ch.title,
-    mastery: profile.chapterMastery[ch.id] || 40,
+    subject: SHORT_RADAR_LABELS[ch.id] || ch.title,
+    mastery: Number(profile.chapterMastery?.[ch.id]) || 0,
     fullMark: 100,
   }));
 
-  // History Line Chart Data
-  const lineData = profile.history.length > 0 
+  // History Line Chart Data (honest empty array when no exercises attempted)
+  const lineData = profile.history.length > 0
     ? profile.history.map((h, i) => ({
-        name: `تمرین ${i + 1}`,
-        percent: Math.round((h.score / (h.total || 1)) * 100),
+        name: `تمرین ${(i + 1).toLocaleString('fa-IR')}`,
+        percent: Math.round((h.score / Math.max(1, h.total || 1)) * 100),
       }))
-    : [
-        { name: 'روز ۱', percent: 60 },
-        { name: 'روز ۲', percent: 75 },
-        { name: 'روز ۳', percent: 90 },
-        { name: 'امروز', percent: 100 },
-      ];
+    : [];
 
-  // Weekly Per-Chapter Progress Data (Last 7 Calendar Days)
+  // Weekly Per-Chapter Progress Data (Last 7 Calendar Days - strictly real recorded data)
   const { weeklyChartData, hasRealHistoryInWeek, hasWeeklyChartData, weeklyAttemptsCount, topChapterTitle } = useMemo(() => {
     const historyEntries = Array.isArray(profile.history) ? profile.history : [];
     const now = new Date();
@@ -208,34 +214,6 @@ export const ProgressDashboard: React.FC<ProgressDashboardProps> = ({
       points.push(row);
     }
 
-    let anyMastery = false;
-    // If the student has no recorded quizzes in the last 7 days yet, anchor a gentle 7-day trajectory from chapterMastery
-    if (realCount === 0) {
-      CHAPTERS.forEach((ch, chIdx) => {
-        const currentMastery = profile.chapterMastery?.[ch.id] || 0;
-        if (currentMastery > 0) {
-          anyMastery = true;
-          const startVal = Math.max(15, currentMastery - 18 - (chIdx % 3) * 4);
-          points.forEach((pt, dayIdx) => {
-            const ratio = dayIdx / 6;
-            const wave = dayIdx > 0 && dayIdx < 6 ? ((dayIdx + chIdx) % 2 === 0 ? 3 : -2) : 0;
-            pt[ch.id] = Math.min(100, Math.max(10, Math.round(startVal + (currentMastery - startVal) * ratio + wave)));
-          });
-        }
-      });
-    } else {
-      // Anchor today's point with current mastery for chapters that already have progress but weren't played today
-      const todayPoint = points[points.length - 1];
-      CHAPTERS.forEach((ch) => {
-        if ((profile.chapterMastery?.[ch.id] || 0) > 0) {
-          anyMastery = true;
-        }
-        if (todayPoint[ch.id] === null && (profile.chapterMastery?.[ch.id] || 0) > 0) {
-          todayPoint[ch.id] = Math.round(profile.chapterMastery[ch.id]);
-        }
-      });
-    }
-
     let bestChapterTitle = 'ثبت‌نشده';
     let bestMastery = 0;
     CHAPTERS.forEach((ch) => {
@@ -249,7 +227,7 @@ export const ProgressDashboard: React.FC<ProgressDashboardProps> = ({
     return {
       weeklyChartData: points,
       hasRealHistoryInWeek: realCount > 0,
-      hasWeeklyChartData: realCount > 0 || anyMastery,
+      hasWeeklyChartData: realCount > 0,
       weeklyAttemptsCount: realCount,
       topChapterTitle: bestChapterTitle,
     };
@@ -341,10 +319,10 @@ export const ProgressDashboard: React.FC<ProgressDashboardProps> = ({
             <p className="text-sm font-medium text-slate-500">دانش‌آموز پایه سوم ابتدایی</p>
             <div className="flex items-center gap-2 pt-1 text-xs font-bold text-[#26354D] tabular-nums flex-wrap">
               <span className="clay-btn-primary px-3 py-1 rounded-xl">
-                سطح {profile.level} ریاضی‌دان
+                سطح {profile.level.toLocaleString('fa-IR')} ریاضی‌دان
               </span>
               <span className="text-slate-600 px-1">
-                {profile.solvedCount} مسئله حل‌شده
+                {profile.solvedCount.toLocaleString('fa-IR')} مسئله حل‌شده
               </span>
             </div>
           </div>
@@ -353,19 +331,19 @@ export const ProgressDashboard: React.FC<ProgressDashboardProps> = ({
         <div className="grid grid-cols-3 gap-3 w-full sm:w-auto">
           <div className="clay-inset p-3.5 text-center">
             <Star className="w-6 h-6 text-amber-500 fill-amber-400 mx-auto" />
-            <span className="text-xl font-extrabold block text-[#26354D] mt-1 tabular-nums">{profile.stars}</span>
+            <span className="text-xl font-extrabold block text-[#26354D] mt-1 tabular-nums">{profile.stars.toLocaleString('fa-IR')}</span>
             <span className="text-[11px] text-slate-500 font-bold">امتیاز کل</span>
           </div>
 
           <div className="clay-inset p-3.5 text-center">
             <Flame className="w-6 h-6 text-orange-500 fill-orange-400 mx-auto" />
-            <span className="text-xl font-extrabold block text-[#26354D] mt-1 tabular-nums">{profile.streakDays}</span>
+            <span className="text-xl font-extrabold block text-[#26354D] mt-1 tabular-nums">{profile.streakDays.toLocaleString('fa-IR')}</span>
             <span className="text-[11px] text-slate-500 font-bold">روزهای متوالی</span>
           </div>
 
           <div className="clay-inset p-3.5 text-center">
             <Award className="w-6 h-6 text-amber-600 mx-auto" />
-            <span className="text-xl font-extrabold block text-[#26354D] mt-1 tabular-nums">{profile.unlockedBadges.length}</span>
+            <span className="text-xl font-extrabold block text-[#26354D] mt-1 tabular-nums">{profile.unlockedBadges.length.toLocaleString('fa-IR')}</span>
             <span className="text-[11px] text-slate-500 font-bold">نشان افتخار</span>
           </div>
         </div>
@@ -399,23 +377,49 @@ export const ProgressDashboard: React.FC<ProgressDashboardProps> = ({
         <div className="clay-card p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-[#26354D] text-lg flex items-center gap-2">
-              <TrendingUp className="w-5 h-5 text-sky-500" />
+              <TrendingUp className="w-5 h-5 text-sky-600" />
               <span>روند نمرات و موفقیت در تمرین‌ها</span>
             </h3>
             <span className="text-xs text-slate-400 font-bold">درصد پاسخ درست</span>
           </div>
 
-          <div className="h-64 sm:h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={lineData} margin={{ top: 20, right: 20, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Line type="monotone" dataKey="percent" stroke="#0984e3" strokeWidth={3} dot={{ r: 6, fill: '#0984e3' }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+          {lineData.length === 0 ? (
+            <div className="h-64 sm:h-72 clay-inset flex flex-col items-center justify-center text-center px-4 space-y-2">
+              <TrendingUp className="w-8 h-8 text-amber-500" />
+              <p className="text-sm font-extrabold text-[#26354D]">
+                هنوز تمرینی در کارنامه ثبت نشده است
+              </p>
+              <p className="text-xs text-slate-500 max-w-xs leading-relaxed">
+                پس از حل اولین تمرین روزانه یا آزمون هر فصل، نمودار دقت پاسخ‌های تو اینجا نمایش داده می‌شود.
+              </p>
+            </div>
+          ) : (
+            <div className="h-64 sm:h-72 w-full" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={lineData} margin={{ top: 20, right: 20, left: -12, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E5DDD0" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#26354D', fontWeight: 600 }} />
+                  <YAxis
+                    domain={[0, 100]}
+                    tickFormatter={(val) => `${Number(val).toLocaleString('fa-IR')}٪`}
+                    tick={{ fontSize: 11, fill: '#64748B' }}
+                  />
+                  <Tooltip
+                    formatter={(value: any) => [`${Number(value || 0).toLocaleString('fa-IR')}٪`, 'درصد موفقیت']}
+                    contentStyle={{
+                      backgroundColor: '#FFFDF8',
+                      borderColor: '#FDE68A',
+                      borderRadius: '1rem',
+                      direction: 'rtl',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                    }}
+                  />
+                  <Line type="monotone" dataKey="percent" stroke="#0284C7" strokeWidth={3} dot={{ r: 5, fill: '#0284C7' }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </div>
       </div>
 
@@ -432,8 +436,8 @@ export const ProgressDashboard: React.FC<ProgressDashboardProps> = ({
               <span aria-hidden="true" className="text-amber-900/30">·</span>
               <span>
                 {hasRealHistoryInWeek
-                  ? `${weeklyAttemptsCount} تمرین ثبت‌شده این هفته`
-                  : 'برآورد بر اساس تسلط فعلی فصول'}
+                  ? `${weeklyAttemptsCount.toLocaleString('fa-IR')} تمرین ثبت‌شده این هفته`
+                  : 'هنوز تمرینی در این هفته ثبت نشده'}
               </span>
               <span aria-hidden="true" className="text-amber-900/30">·</span>
               <span className="text-emerald-700 font-bold">فصل برتر: {topChapterTitle}</span>
@@ -510,7 +514,7 @@ export const ProgressDashboard: React.FC<ProgressDashboardProps> = ({
                   />
                   <YAxis
                     domain={[0, 100]}
-                    tickFormatter={(val) => `${val}%`}
+                    tickFormatter={(val) => `${Number(val).toLocaleString('fa-IR')}٪`}
                     tick={{ fill: '#64748B', fontSize: 11, fontWeight: 600 }}
                     axisLine={{ stroke: '#D6CBB8' }}
                     tickLine={false}

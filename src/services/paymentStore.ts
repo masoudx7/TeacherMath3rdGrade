@@ -5,6 +5,7 @@
 
 import crypto from 'crypto';
 import { BillingType, SubscriptionPlanId } from '../types';
+import { loadLocalStore, saveLocalStore } from './localPersistence';
 
 export type PaymentGatewayId = 'bazaar' | 'myket' | 'zarinpal' | 'manual';
 
@@ -89,11 +90,40 @@ export function buildReceiptKey(provider: PaymentGatewayId, tokenOrRef: string):
   return `${provider}:${hash}`;
 }
 
+interface PersistedPaymentsSnapshot {
+  intents: [string, PaymentIntentRecord][];
+  authorityIndex: [string, string][];
+  transactionsByReceipt: [string, VerifiedTransactionRecord][];
+  userHistory: [string, VerifiedTransactionRecord[]][];
+}
+
 class MemoryOrKvPaymentStore {
-  private intents = new Map<string, PaymentIntentRecord>();
-  private authorityIndex = new Map<string, string>();
-  private transactionsByReceipt = new Map<string, VerifiedTransactionRecord>();
-  private userHistory = new Map<string, VerifiedTransactionRecord[]>();
+  private intents: Map<string, PaymentIntentRecord>;
+  private authorityIndex: Map<string, string>;
+  private transactionsByReceipt: Map<string, VerifiedTransactionRecord>;
+  private userHistory: Map<string, VerifiedTransactionRecord[]>;
+
+  constructor() {
+    const snap = loadLocalStore<PersistedPaymentsSnapshot>('payments', {
+      intents: [],
+      authorityIndex: [],
+      transactionsByReceipt: [],
+      userHistory: [],
+    });
+    this.intents = new Map(snap.intents || []);
+    this.authorityIndex = new Map(snap.authorityIndex || []);
+    this.transactionsByReceipt = new Map(snap.transactionsByReceipt || []);
+    this.userHistory = new Map(snap.userHistory || []);
+  }
+
+  private persist(): void {
+    saveLocalStore('payments', {
+      intents: Array.from(this.intents.entries()),
+      authorityIndex: Array.from(this.authorityIndex.entries()),
+      transactionsByReceipt: Array.from(this.transactionsByReceipt.entries()),
+      userHistory: Array.from(this.userHistory.entries()),
+    });
+  }
 
   async saveIntent(intent: PaymentIntentRecord): Promise<void> {
     this.intents.set(intent.intentId, intent);
@@ -103,6 +133,7 @@ class MemoryOrKvPaymentStore {
       this.authorityIndex.set(intent.authority, intent.intentId);
       await kvSet(`pay:auth:${intent.authority}`, intent.intentId, INTENT_TTL_SECONDS);
     }
+    this.persist();
   }
 
   async getIntent(intentId: string): Promise<PaymentIntentRecord | null> {
@@ -147,6 +178,7 @@ class MemoryOrKvPaymentStore {
     const updatedList = [tx, ...existingList.filter((item) => item.transactionId !== tx.transactionId)].slice(0, 30);
     this.userHistory.set(tx.userId, updatedList);
     await kvSet(`pay:user_txns:${tx.userId}`, updatedList);
+    this.persist();
   }
 
   async getUserTransactions(userId: string): Promise<VerifiedTransactionRecord[]> {
@@ -180,15 +212,22 @@ class MemoryOrKvPaymentStore {
     }
 
     if (isKvAvailable()) {
-      try {
-        await fetch(`${process.env.KV_REST_API_URL}/del/${encodeURIComponent(`pay:user_txns:${clean}`)}`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${process.env.KV_REST_API_TOKEN}` },
-        });
-      } catch (err) {
-        console.warn('[PaymentStore] KV delete failed:', err);
+      const delKeys = [`pay:user_txns:${clean}`];
+      const results = await Promise.all(
+        delKeys.map((k) =>
+          fetch(`${process.env.KV_REST_API_URL}/del/${encodeURIComponent(k)}`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${process.env.KV_REST_API_TOKEN}` },
+          })
+        )
+      );
+      for (const res of results) {
+        if (!res.ok) {
+          throw new Error(`Failed to delete payment data from KV (HTTP ${res.status})`);
+        }
       }
     }
+    this.persist();
   }
 
   clearMemory(): void {
@@ -196,6 +235,7 @@ class MemoryOrKvPaymentStore {
     this.authorityIndex.clear();
     this.transactionsByReceipt.clear();
     this.userHistory.clear();
+    this.persist();
   }
 }
 

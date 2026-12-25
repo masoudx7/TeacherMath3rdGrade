@@ -1,17 +1,14 @@
 import { StudentProfile, SubscriptionInfo, SubscriptionPlanId } from '../types';
 import { PRICING_PLANS } from '../data/pricingPlans';
+import { getTehranDateKey } from './tehranDate';
 
 export const FREE_DAILY_AI_LIMIT = 7;
 
 /**
- * دریافت تاریخ امروز به فرمت YYYY-MM-DD
+ * دریافت تاریخ امروز ایران (Asia/Tehran) به فرمت YYYY-MM-DD
  */
 export function getTodayDateString(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  return getTehranDateKey();
 }
 
 /**
@@ -54,9 +51,9 @@ export function canAccessChapter(profile?: StudentProfile | null, chapterNumber?
 }
 
 /**
- * سهمیه سوالات هوش مصنوعی (استاد دانا و اسکنر تکالیف):
+ * سهمیه سوالات هوش مصنوعی (استاد دانا):
  * - کاربران VIP: نامحدود
- * - کاربران رایگان: ۳ سوال روزانه رایگان + بسته‌های سوال خریداری‌شده
+ * - کاربران رایگان: ۷ سوال روزانه رایگان + بسته‌های سوال خریداری‌شده
  */
 export function checkAiQuota(profile?: StudentProfile | null): {
   allowed: boolean;
@@ -107,7 +104,6 @@ export function consumeAiQuota(profile?: StudentProfile | null): StudentProfile 
     level: 1,
     streakDays: 1,
     solvedCount: 0,
-    scannedImagesCount: 0,
     unlockedBadges: [],
     chapterMastery: { patterns: 0, place_value: 0, fractions: 0, multiplication_division: 0, perimeter_area: 0, regrouping: 0, statistics: 0, advanced_multiplication: 0 },
     history: []
@@ -165,7 +161,6 @@ export function activatePlan(profile?: StudentProfile | null, planId: Subscripti
     level: 1,
     streakDays: 1,
     solvedCount: 0,
-    scannedImagesCount: 0,
     unlockedBadges: [],
     chapterMastery: { patterns: 0, place_value: 0, fractions: 0, multiplication_division: 0, perimeter_area: 0, regrouping: 0, statistics: 0, advanced_multiplication: 0 },
     history: []

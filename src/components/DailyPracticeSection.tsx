@@ -29,6 +29,8 @@ import {
 import { addMistakeInstant } from '../utils/mistakeTracker';
 import { ChapterId } from '../types';
 import { playSound } from '../utils/sound';
+import { getTehranDateKey } from '../utils/tehranDate';
+import { MathText } from './MathText';
 
 interface DailyPracticeSectionProps {
   soundEnabled: boolean;
@@ -36,7 +38,10 @@ interface DailyPracticeSectionProps {
   onIncrementSolved: () => void;
   onAskOstadDana: (questionText: string) => void;
   onDailyHabitCompleted?: (newHabitStreak: number) => void;
-  onRecordChapterAttempt?: (chapterId: ChapterId, score: number, total: number) => void;
+  onDailySolvedCountChange?: (solvedCount: number) => void;
+  lastDailyRewardDate?: string;
+  onClaimDailyReward?: (rewardStars: number) => void;
+  onRecordChapterAttempt?: (chapterId: ChapterId, score: number, total: number, subTopic?: string) => void;
 }
 
 const SLOT_ORDINAL_LABELS = ['تمرین اول', 'تمرین دوم', 'تمرین سوم'];
@@ -48,6 +53,9 @@ export const DailyPracticeSection: React.FC<DailyPracticeSectionProps> = ({
   onIncrementSolved,
   onAskOstadDana,
   onDailyHabitCompleted,
+  onDailySolvedCountChange,
+  lastDailyRewardDate,
+  onClaimDailyReward,
   onRecordChapterAttempt,
 }) => {
   const [todayKey, setTodayKey] = useState<string>(() => getLocalDateKey());
@@ -120,6 +128,10 @@ export const DailyPracticeSection: React.FC<DailyPracticeSectionProps> = ({
     (item) => habitState.attempts[item.question.id]?.isSolved
   ).length;
   const allCompleted = exercises.length === 3 && solvedCount === 3;
+
+  useEffect(() => {
+    onDailySolvedCountChange?.(solvedCount);
+  }, [solvedCount, onDailySolvedCountChange]);
 
   const formattedPersianDate = new Intl.DateTimeFormat('fa-IR', {
     weekday: 'long',
@@ -194,12 +206,11 @@ export const DailyPracticeSection: React.FC<DailyPracticeSectionProps> = ({
 
       onAddStars(earnedStars);
       onIncrementSolved();
-      onRecordChapterAttempt?.(q.chapterId, 1, 1);
+      onRecordChapterAttempt?.(q.chapterId, 1, 1, q.subTopic);
 
       if (justFinishedAllThree) {
         playSound('victory', soundEnabled);
         confetti({ particleCount: 75, spread: 75, origin: { y: 0.4 } });
-        onAddStars(5); // +5 daily habit completion bonus
         onDailyHabitCompleted?.(nextStreak);
       } else {
         playSound('star', soundEnabled);
@@ -209,12 +220,12 @@ export const DailyPracticeSection: React.FC<DailyPracticeSectionProps> = ({
         questionId: q.id,
         isCorrect: true,
         message: justFinishedAllThree
-          ? `فوق‌العاده بود! هر ۳ تمرین امروز حل شد (+${earnedStars} ستاره + ۵ ستاره پاداش عادت روزانه)`
+          ? `فوق‌العاده بود! هر ۳ تمرین امروز حل شد (+${earnedStars} ستاره) — پاداش ۲۵ ستاره‌ای امروز باز شد!`
           : `آفرین! پاسخ درست بود (+${earnedStars} ستاره)`,
       });
     } else {
       playSound('wrong', soundEnabled);
-      onRecordChapterAttempt?.(q.chapterId, 0, 1);
+      onRecordChapterAttempt?.(q.chapterId, 0, 1, q.subTopic);
 
       const chosenAnswer = q.options[optionIndex] || '';
       const correctAnswer = q.options[q.correctAnswerIndex] || '';
@@ -393,7 +404,7 @@ export const DailyPracticeSection: React.FC<DailyPracticeSectionProps> = ({
 
                   {/* Short Question Preview */}
                   <p className="text-xs sm:text-[13px] font-bold text-[#26354D] leading-snug line-clamp-2 w-full">
-                    {item.question.question}
+                    <MathText text={item.question.question} />
                   </p>
                 </button>
               );
@@ -469,15 +480,15 @@ export const DailyPracticeSection: React.FC<DailyPracticeSectionProps> = ({
 
                     <div className="space-y-1 text-rose-950/85 font-medium leading-relaxed">
                       <p className="text-[11px] sm:text-xs text-rose-900/75">
-                        سوال قبلی: «{mistakeReminder.missedQuestion}»
+                        سوال قبلی: «<MathText text={mistakeReminder.missedQuestion} />»
                       </p>
                       <p className="text-xs font-bold">
-                        <span className="text-rose-700">انتخاب تو: {mistakeReminder.chosenAnswer}</span>
+                        <span className="text-rose-700">انتخاب تو: <MathText text={mistakeReminder.chosenAnswer} /></span>
                         <span aria-hidden="true" className="mx-2 text-rose-300">·</span>
-                        <span className="text-emerald-700">پاسخ درست: {mistakeReminder.correctAnswer}</span>
+                        <span className="text-emerald-700">پاسخ درست: <MathText text={mistakeReminder.correctAnswer} /></span>
                       </p>
                       <p className="text-xs text-[#26354D] font-semibold">
-                        💡 {mistakeReminder.explanation}
+                        💡 <MathText text={mistakeReminder.explanation} />
                       </p>
                     </div>
 
@@ -490,13 +501,13 @@ export const DailyPracticeSection: React.FC<DailyPracticeSectionProps> = ({
 
               {/* Full Question Prompt */}
               <p className="text-sm sm:text-base font-extrabold text-[#26354D] leading-relaxed">
-                {activeExercise.question.question}
+                <MathText text={activeExercise.question.question} />
               </p>
 
               {/* Optional Hint Callout */}
               {showHintForId[activeExercise.question.id] && activeExercise.question.hint && (
                 <div className="bg-[#FFF9E5] border border-amber-200/80 rounded-2xl px-3.5 py-2.5 text-xs font-semibold text-amber-950 leading-relaxed">
-                  💡 راهنمایی: {activeExercise.question.hint}
+                  💡 راهنمایی: <MathText text={activeExercise.question.hint} />
                 </div>
               )}
 
@@ -539,7 +550,7 @@ export const DailyPracticeSection: React.FC<DailyPracticeSectionProps> = ({
                         >
                           {OPTION_LETTERS[optIdx] || optIdx + 1}
                         </span>
-                        <span className="leading-snug">{opt}</span>
+                        <span className="leading-snug"><MathText text={opt} /></span>
                       </div>
 
                       {isSolved && isCorrectOption && (
@@ -563,7 +574,7 @@ export const DailyPracticeSection: React.FC<DailyPracticeSectionProps> = ({
                       </span>
                     </div>
                     <p className="text-emerald-950/85 font-medium leading-relaxed">
-                      {activeExercise.question.explanation}
+                      <MathText text={activeExercise.question.explanation} />
                     </p>
                   </div>
 
@@ -590,18 +601,42 @@ export const DailyPracticeSection: React.FC<DailyPracticeSectionProps> = ({
             </div>
           )}
 
-          {/* Daily Habit Completed Summary Banner */}
-          {allCompleted && (
+          {/* Unified Daily Reward Claim Bar */}
+          {allCompleted ? (
             <div className="bg-gradient-to-l from-[#FEF3C7] via-[#FDE68A]/80 to-[#FFEDD5] border border-amber-200 rounded-2xl p-3.5 sm:px-4 flex flex-col sm:flex-row items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold text-[#26354D]">
                 <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
                 <span>
-                  عادت مطالعه امروز تکمیل شد! فردا ۳ تمرین تازه و متفاوت منتظر توست.
+                  {lastDailyRewardDate === getTehranDateKey()
+                    ? 'عادت مطالعه امروز و پاداش ۲۵ ستاره‌ای تکمیل شد! فردا ۳ تمرین تازه منتظر توست.'
+                    : 'آفرین! هر ۳ تمرین امروز حل شد — پاداش ویژه ۲۵ ستاره خودت را دریافت کن.'}
                 </span>
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-900 shrink-0 whitespace-nowrap tabular-nums">
-                <Star className="w-4 h-4 fill-amber-500 text-amber-600" />
-                <span>پاداش روزانه دریافت شد</span>
+              {onClaimDailyReward && lastDailyRewardDate !== getTehranDateKey() ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('victory', soundEnabled);
+                    confetti({ particleCount: 70, spread: 80, origin: { y: 0.5 } });
+                    onClaimDailyReward(25);
+                  }}
+                  className="clay-btn-primary px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap min-h-[38px]"
+                >
+                  <Star className="w-4 h-4 fill-amber-300 text-amber-300" />
+                  <span>دریافت ۲۵ ستاره پاداش</span>
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-800 shrink-0 whitespace-nowrap tabular-nums">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>۲۵ ستاره پاداش دریافت شد</span>
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-2 px-1 text-[11px] sm:text-xs text-amber-900/70 font-semibold">
+              <span>با حل هر ۳ تمرین امروز، صندوقچه ۲۵ ستاره باز می‌شود.</span>
+              <span className="tabular-nums font-bold text-amber-800 shrink-0">
+                {solvedCount.toLocaleString('fa-IR')} از ۳
               </span>
             </div>
           )}

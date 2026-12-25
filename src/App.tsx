@@ -16,15 +16,27 @@ import { ParentalConsentModal } from './components/ParentalConsentModal';
 import { SubscriptionModal } from './components/SubscriptionModal';
 import { OstadDanaSplash } from './components/OstadDanaSplash';
 import { DailyPracticeSection } from './components/DailyPracticeSection';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { ReportsPage } from './admin/ReportsPage';
 import { ChapterId } from './types';
 import { syncAndGrowOfflineQuestionBank } from './hooks/useQuestionBank';
 import { useStudentProfile } from './hooks/useStudentProfile';
 import { useCelebrationQueue } from './hooks/useCelebrationQueue';
 import { useAndroidBackNavigation } from './hooks/useAndroidBackNavigation';
+import { isUserVip } from './utils/subscriptionManager';
+import { getTehranDateKey } from './utils/tehranDate';
+
+const SPLASH_SEEN_KEY = 'ostad_dana_seen_splash_v1';
+const DAILY_REWARD_CLAIM_DATE_KEY = 'ostad_dana_daily_reward_claim_date_v1';
 
 export default function App() {
-  const [showSplash, setShowSplash] = useState<boolean>(true);
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    try {
+      return !localStorage.getItem(SPLASH_SEEN_KEY);
+    } catch {
+      return false;
+    }
+  });
   const [activeTab, setActiveTab] = useState<string>('tutor');
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
@@ -32,13 +44,24 @@ export default function App() {
   const [isSubscriptionOpen, setIsSubscriptionOpen] = useState<boolean>(false);
   const [isReviewPrivacyOpen, setIsReviewPrivacyOpen] = useState<boolean>(false);
   const [selectedChapterForGames, setSelectedChapterForGames] = useState<ChapterId>('patterns');
+  const [gamesHubMode, setGamesHubMode] = useState<'game' | 'quiz'>('game');
+  const [gamesNavNonce, setGamesNavNonce] = useState<number>(0);
   const [tutorExternalPrompt, setTutorExternalPrompt] = useState<{ id: string; text: string } | null>(null);
+  const [lastDailyRewardDate, setLastDailyRewardDate] = useState<string>(() => {
+    try {
+      return localStorage.getItem(DAILY_REWARD_CLAIM_DATE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
   const tutorChatContainerRef = useRef<HTMLDivElement>(null);
   const suppressCelebrationRef = useRef<() => void>(() => {});
 
   const {
     profile,
     setProfile,
+    sessionExpired,
+    dismissSessionExpired,
     isParentalConsentOpen,
     acceptParentalConsent,
     handleLoginSuccess,
@@ -49,6 +72,8 @@ export default function App() {
     updateProfile,
     recordDailyHabitStreak,
   } = useStudentProfile(() => suppressCelebrationRef.current());
+
+  const isVip = isUserVip(profile);
 
   const {
     currentCelebration,
@@ -86,6 +111,11 @@ export default function App() {
   }, []);
 
   const handleEnterOstadDana = () => {
+    try {
+      localStorage.setItem(SPLASH_SEEN_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
     setActiveTab('tutor');
     setShowSplash(false);
   };
@@ -113,9 +143,8 @@ export default function App() {
     enqueueCelebration({
       type: 'quiz_perfect',
       title: 'آفرین! هر ۳ تمرین امروز کامل شد!',
-      subtitle: `عادت مطالعه روزانه تو عالی پیش می‌ره (${newHabitStreak} روز پیوسته). فردا با ۳ تمرین تازه برگرد!`,
+      subtitle: `عادت مطالعه روزانه تو عالی پیش می‌ره (${newHabitStreak.toLocaleString('fa-IR')} روز پیوسته). الان می‌تونی ۲۵ ستاره پاداش امروزت رو دریافت کنی!`,
       icon: '🌟',
-      starsEarned: 5,
     });
   };
 
@@ -136,9 +165,36 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className={`flex-1 flex flex-col ${activeTab === 'tutor' ? 'py-3 sm:py-5 px-2.5 sm:px-6 pb-24 sm:pb-10 space-y-4' : 'py-4 sm:py-6 px-3 sm:px-6 pb-24 sm:pb-10 space-y-4'} max-w-7xl mx-auto w-full overflow-x-clip box-border`}>
+        {/* Notice when an authenticated session ended after page reload */}
+        {sessionExpired && !profile.isLoggedIn && (
+          <div className="bg-amber-50 border border-amber-300 text-amber-950 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+            <span>برای ادامه همگام‌سازی ابری و دسترسی به امکانات طلایی، لطفاً دوباره وارد حساب شوید.</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  dismissSessionExpired();
+                  setIsPhoneAuthOpen(true);
+                }}
+                className="clay-btn-warm px-3 py-1 rounded-xl text-xs font-bold cursor-pointer"
+              >
+                ورود مجدد
+              </button>
+              <button
+                type="button"
+                onClick={dismissSessionExpired}
+                className="text-amber-800/70 hover:text-amber-950 px-2 py-1 cursor-pointer"
+              >
+                بستن
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Dynamic AI Math Tip of the Day - Only show on other tabs so chat has maximum vertical space */}
         {activeTab !== 'tutor' && <AIDailyTip soundEnabled={soundEnabled} />}
 
+        <ErrorBoundary resetKey={activeTab}>
         {activeTab === 'tutor' && (
           <>
             <DailyPracticeSection
@@ -147,6 +203,15 @@ export default function App() {
               onIncrementSolved={incrementSolved}
               onAskOstadDana={handleAskDailyQuestionInTutor}
               onDailyHabitCompleted={handleDailyHabitCompleted}
+              lastDailyRewardDate={lastDailyRewardDate}
+              onClaimDailyReward={(rewardStars) => {
+                const todayKey = getTehranDateKey();
+                setLastDailyRewardDate(todayKey);
+                try {
+                  localStorage.setItem(DAILY_REWARD_CLAIM_DATE_KEY, todayKey);
+                } catch {}
+                addStars(rewardStars);
+              }}
               onRecordChapterAttempt={recordHistory}
             />
 
@@ -169,6 +234,10 @@ export default function App() {
           <GamesHub
             soundEnabled={soundEnabled}
             targetChapterId={selectedChapterForGames}
+            targetMode={gamesHubMode}
+            navigationNonce={gamesNavNonce}
+            isVip={isVip}
+            onOpenSubscription={() => setIsSubscriptionOpen(true)}
             onAddStars={addStars}
             onIncrementSolved={incrementSolved}
             onRecordHistory={recordHistory}
@@ -179,6 +248,7 @@ export default function App() {
           <MistakeNotebook
             soundEnabled={soundEnabled}
             onAddStars={addStars}
+            onRecordHistory={recordHistory}
             userId={profile.phoneNumber || 'guest_student'}
           />
         )}
@@ -193,15 +263,21 @@ export default function App() {
         {activeTab === 'curriculum' && (
           <CurriculumGuide
             soundEnabled={soundEnabled}
+            isVip={isVip}
+            onOpenSubscription={() => setIsSubscriptionOpen(true)}
             onAddStars={addStars}
             onIncrementSolved={incrementSolved}
             onRecordChapterAttempt={recordHistory}
             onSelectChapterForGame={(chapterId) => {
               setSelectedChapterForGames(chapterId as ChapterId);
+              setGamesHubMode('game');
+              setGamesNavNonce((n) => n + 1);
               setActiveTab('games');
             }}
             onSelectChapterForQuiz={(chapterId) => {
               setSelectedChapterForGames(chapterId as ChapterId);
+              setGamesHubMode('quiz');
+              setGamesNavNonce((n) => n + 1);
               setActiveTab('games');
             }}
           />
@@ -215,6 +291,8 @@ export default function App() {
             onNavigateToPractice={(chapterId) => {
               if (chapterId) {
                 setSelectedChapterForGames(chapterId);
+                setGamesHubMode('game');
+                setGamesNavNonce((n) => n + 1);
                 setActiveTab('games');
               } else {
                 setActiveTab('tutor');
@@ -236,27 +314,20 @@ export default function App() {
             onClose={() => setActiveTab('tutor')}
           />
         )}
+        </ErrorBoundary>
       </main>
 
       {/* Clean Quiet Footer on non-chat views */}
       {activeTab !== 'tutor' && (
-        <footer className="bg-white/80 border-t border-slate-200/80 py-3.5 px-4 text-center text-xs text-slate-500 font-medium mb-16 sm:mb-0 flex flex-col sm:flex-row items-center justify-center gap-2">
+        <footer className="bg-[#FFFDF8]/90 border-t border-amber-200/55 py-3.5 px-4 text-center text-xs text-amber-900/65 font-medium mb-16 sm:mb-0 flex flex-col sm:flex-row items-center justify-center gap-2">
           <p>آموزش مفهومی ریاضی پایه سوم ابتدایی</p>
-          <span className="hidden sm:inline text-slate-300" aria-hidden="true">·</span>
+          <span className="hidden sm:inline text-amber-300" aria-hidden="true">·</span>
           <button
             type="button"
             onClick={() => setIsReviewPrivacyOpen(true)}
-            className="text-slate-700 hover:text-[#1E293B] underline font-bold transition-colors cursor-pointer"
+            className="text-[#26354D] hover:text-amber-700 underline font-bold transition-colors cursor-pointer"
           >
             حریم خصوصی کودکان و اختیارات اولیا
-          </button>
-          <span className="hidden sm:inline text-slate-300" aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={() => setActiveTab('admin_reports')}
-            className="text-slate-700 hover:text-[#1E293B] font-bold transition-colors cursor-pointer"
-          >
-            پنل مدیریت گزارش‌ها
           </button>
         </footer>
       )}

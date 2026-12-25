@@ -228,7 +228,7 @@ export const PhoneAuthModal: React.FC<PhoneAuthModalProps> = ({
 
           <h3 className="text-xl font-extrabold text-[#26354D] mb-2">ورود فعال با شماره موبایل</h3>
           <p className="text-sm font-semibold text-slate-500 mb-6">
-            شما با شماره <span className="font-bold text-emerald-700 dir-ltr inline-block bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">{currentPhoneNumber}</span> به سیستم متصل هستید.
+            شما با شماره <span dir="ltr" className="font-bold text-emerald-700 inline-block bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 tabular-nums">{currentPhoneNumber}</span> به سیستم متصل هستید.
           </p>
 
           <div className="space-y-3">
@@ -273,8 +273,8 @@ export const PhoneAuthModal: React.FC<PhoneAuthModalProps> = ({
 
         {/* Modal Header */}
         <div className="text-center mb-6">
-          <div className="w-16 h-16 clay-btn-warm rounded-2xl flex items-center justify-center mx-auto mb-3 text-3xl">
-            📱
+          <div className="w-16 h-16 clay-btn-warm rounded-2xl flex items-center justify-center mx-auto mb-3 text-[#26354D]">
+            <Smartphone className="w-8 h-8" />
           </div>
           <h2 className="text-xl sm:text-2xl font-extrabold text-[#26354D]">ورود با شماره موبایل</h2>
           <p className="text-xs sm:text-sm text-slate-500 font-semibold mt-1">
@@ -304,7 +304,7 @@ export const PhoneAuthModal: React.FC<PhoneAuthModalProps> = ({
                   placeholder="09123456789"
                   maxLength={11}
                   dir="ltr"
-                  className="w-full pl-12 pr-10 py-3.5 bg-slate-50 border-2 border-slate-200 rounded-2xl font-bold text-slate-800 text-base focus:border-[#6C5CE7] focus:bg-white focus:outline-hidden transition-all text-center tracking-widest placeholder:tracking-normal placeholder:font-normal"
+                  className="w-full pl-12 pr-10 py-3.5 bg-[#FBF6EC] border border-amber-200/80 rounded-2xl font-bold text-[#26354D] text-base focus:border-[#314563] focus:bg-white focus:outline-hidden transition-all text-center tracking-widest placeholder:tracking-normal placeholder:font-normal tabular-nums"
                 />
                 <Smartphone className="w-5 h-5 text-slate-400 absolute right-3" />
                 <span className="absolute left-3 text-xs font-bold text-slate-400 bg-slate-200 px-2 py-1 rounded-lg">
@@ -341,7 +341,7 @@ export const PhoneAuthModal: React.FC<PhoneAuthModalProps> = ({
           <form onSubmit={handleVerifyOtp} className="space-y-5">
             <div className="text-center">
               <p className="text-xs sm:text-sm text-slate-600 font-semibold mb-3">
-                کد ارسال‌شده به شماره <span className="font-bold text-[#6C5CE7] inline-block" dir="ltr">{phoneNumber}</span> را وارد کنید:
+                کد ارسال‌شده به شماره <span className="font-extrabold text-[#26354D] inline-block tabular-nums" dir="ltr">{phoneNumber}</span> را وارد کنید:
               </p>
 
               {/* Demo OTP Notice Box */}
@@ -380,7 +380,7 @@ export const PhoneAuthModal: React.FC<PhoneAuthModalProps> = ({
                     onChange={(e) => handleOtpChange(idx, e.target.value)}
                     onKeyDown={(e) => handleOtpKeyDown(idx, e)}
                     onPaste={handleOtpPaste}
-                    className="w-12 h-14 sm:w-14 sm:h-16 text-center text-xl sm:text-2xl font-black bg-slate-50 border-2 border-slate-300 rounded-2xl focus:border-[#6C5CE7] focus:bg-white focus:outline-hidden transition-all shadow-xs"
+                    className="w-12 h-14 sm:w-14 sm:h-16 text-center text-xl sm:text-2xl font-extrabold bg-[#FBF6EC] border border-amber-200/80 rounded-2xl focus:border-[#314563] focus:bg-white focus:outline-hidden transition-all shadow-xs tabular-nums"
                   />
                 ))}
               </div>
@@ -397,7 +397,7 @@ export const PhoneAuthModal: React.FC<PhoneAuthModalProps> = ({
                   value={studentName}
                   onChange={(e) => setStudentName(e.target.value)}
                   placeholder="مثال: علی یا زهرای عزیز"
-                  className="w-full pr-10 pl-3 py-2.5 bg-slate-50 border-2 border-slate-200 rounded-xl font-semibold text-xs sm:text-sm focus:border-[#6C5CE7] focus:bg-white focus:outline-hidden"
+                  className="w-full pr-10 pl-3 py-2.5 bg-[#FBF6EC] border border-amber-200/80 rounded-xl font-semibold text-xs sm:text-sm focus:border-[#314563] focus:bg-white focus:outline-hidden"
                 />
                 <User className="w-4 h-4 text-slate-400 absolute right-3" />
               </div>
@@ -431,7 +431,7 @@ export const PhoneAuthModal: React.FC<PhoneAuthModalProps> = ({
                   setStep('phone');
                   setError(null);
                 }}
-                className="text-[#6C5CE7] hover:underline cursor-pointer"
+                className="text-[#314563] hover:underline cursor-pointer"
               >
                 تغییر شماره موبایل
               </button>

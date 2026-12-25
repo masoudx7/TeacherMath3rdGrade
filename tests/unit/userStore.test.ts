@@ -26,7 +26,7 @@ describe('userStore — Privacy Masking & Two-Way Conflict Resolution', () => {
     const { mergedProfile, conflictResolved } = await store.syncProgress('09121112233', forgedFirstSync);
     expect(conflictResolved).toBe(false);
     expect(mergedProfile.serverVersion).toBe(1);
-    expect(mergedProfile.hashedPhone).toBe('0912***2233');
+    expect(mergedProfile.maskedPhone).toBe('0912***2233');
     expect(mergedProfile.subscription?.isVip).toBe(false);
     expect(mergedProfile.subscription?.plan).toBe('free');
     expect(mergedProfile.subscription?.extraAiQuestions).toBe(0);
@@ -102,11 +102,31 @@ describe('userStore — Privacy Masking & Two-Way Conflict Resolution', () => {
     expect(mergedProfile.xp).toBe(650);
     expect(mergedProfile.solvedCount).toBe(25);
     expect(mergedProfile.unlockedBadges).toEqual(['badge_a', 'badge_b']);
-    expect(mergedProfile.chapterMastery.patterns).toBe(80);
+    expect(mergedProfile.chapterMastery.patterns).toBe(55);
     expect(mergedProfile.chapterMastery.place_value).toBe(75);
     expect(mergedProfile.chapterMastery.fractions).toBe(30);
     expect(mergedProfile.subscription?.isVip).toBe(true);
     expect(mergedProfile.subscription?.plan).toBe('monthly');
+
+    // Add history to server so an older device with shorter history cannot roll back mastery
+    const withHistory = (await store.getProfile(userId))!;
+    withHistory.history = [
+      { date: '۱۴۰۵/۰۹/۰۱', chapterId: 'patterns', score: 8, total: 10 },
+      { date: '۱۴۰۵/۰۹/۰۲', chapterId: 'patterns', score: 9, total: 10 },
+    ];
+    withHistory.chapterMastery.patterns = 85;
+    await store.saveProfile(withHistory);
+
+    const olderDevice = makeStudentProfile({
+      phoneNumber: userId,
+      history: [{ date: '۱۴۰۵/۰۹/۰۱', chapterId: 'patterns', score: 3, total: 10 }],
+      chapterMastery: {
+        ...staleDevice.chapterMastery,
+        patterns: 30,
+      },
+    });
+    const { mergedProfile: afterOlder } = await store.syncProgress(userId, olderDevice);
+    expect(afterOlder.chapterMastery.patterns).toBe(85);
 
     const deleted = await store.deleteProfile(userId);
     expect(deleted).toBe(true);

@@ -14,6 +14,7 @@ import { createTutorRouter, getCachedDailyTipDate } from './src/server/routes/tu
 import { createUserRouter } from './src/server/routes/userRouter';
 import { createSubscriptionRouter } from './src/server/routes/subscriptionRouter';
 import { createQuestionBankRouter } from './src/server/routes/questionBankRouter';
+import { getPersistenceStatus } from './src/services/localPersistence';
 
 export { generateGroqContent };
 
@@ -68,6 +69,7 @@ app.get('/api/health', async (req, res) => {
   const groqConfigured = Boolean(groqKey && groqKey.trim().length > 0);
   const kavenegarConfigured = Boolean(kavenegarKey && kavenegarKey.trim().length > 10);
   const globalStats = await tokenManager.getGlobalStats();
+  const persistence = getPersistenceStatus();
 
   res.json({
     status: 'ok',
@@ -78,6 +80,11 @@ app.get('/api/health', async (req, res) => {
     groqConfigured,
     groqModel: groqConfigured ? process.env.GROQ_MODEL || 'qwen/qwen3.8-27b' : null,
     kavenegarConfigured,
+    persistence: {
+      mode: persistence.mode,
+      durable: persistence.durableInProduction,
+      warning: persistence.warning,
+    },
     models: PRIMARY_MODELS,
     cachedDailyTipDate: getCachedDailyTipDate(),
     tokenManager: {
@@ -127,6 +134,15 @@ app.use(createQuestionBankRouter());
 
 // Vite & Static file handling
 async function startServer() {
+  const persistence = getPersistenceStatus();
+  if (persistence.warning) {
+    if (process.env.REQUIRE_DURABLE_PERSISTENCE === 'true') {
+      console.error(`[Persistence] FATAL: ${persistence.warning}`);
+      process.exit(1);
+    }
+    console.warn(`[Persistence] WARNING: ${persistence.warning}`);
+  }
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

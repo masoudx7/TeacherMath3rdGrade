@@ -135,19 +135,45 @@ describe('API Security & Child Privacy Audit Verification', () => {
     expect(crossResolve.status).toBe(403);
   });
 
-  it('rejects unsafe SVG payloads on /api/tutor/solve-image', async () => {
-    const svgBase64 = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>').toString('base64');
+  it('keeps /api/tutor/solve-image disabled to prevent costly OCR abuse', async () => {
     const res = await fetch(`${baseUrl}/api/tutor/solve-image`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        imageBase64: `data:image/svg+xml;base64,${svgBase64}`,
-        mimeType: 'image/svg+xml',
-      }),
+      body: JSON.stringify({ imageBase64: 'data:image/png;base64,iVBORw0KGgo=' }),
     });
-    expect(res.status).toBe(400);
-    const json = await res.json();
-    expect(json.error).toContain('فرمت');
+    expect(res.status).toBe(404);
+  });
+
+  it('requires auth for leaderboard sync and question flag and ignores spoofed scores', async () => {
+    const unauthLb = await fetch(`${baseUrl}/api/leaderboard/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: 'attacker', name: 'هکر', stars: 99999 }),
+    });
+    expect(unauthLb.status).toBe(401);
+
+    const unauthFlag = await fetch(`${baseUrl}/api/questions/pat_e1/flag`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'spam' }),
+    });
+    expect(unauthFlag.status).toBe(401);
+
+    const phone = '09127778899';
+    const token = await loginStudent(phone, 'سارا احمدی');
+    const authLb = await fetch(`${baseUrl}/api/leaderboard/sync`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ userId: 'spoofed', name: 'جعلی', stars: 999999 }),
+    });
+    expect(authLb.status).toBe(200);
+    const lbData = await authLb.json();
+    expect(lbData.entry.stars).toBe(0);
+    expect(lbData.entry.name).toBe('سارا');
+    expect(lbData.publicBoardId).toMatch(/^stu_/);
   });
 
   it('immediately revokes session JWT on POST /api/auth/logout', async () => {

@@ -42,6 +42,8 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onClose }) => {
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeReportDetail, setActiveReportDetail] = useState<ReportItem | null>(null);
+  const [pendingDeleteReport, setPendingDeleteReport] = useState<ReportItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [notification, setNotification] = useState<string | null>(null);
 
   const showNotification = (msg: string) => {
@@ -87,6 +89,17 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onClose }) => {
     }
   }, []);
 
+  useEffect(() => {
+    if (!pendingDeleteReport) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isDeleting) {
+        setPendingDeleteReport(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [pendingDeleteReport, isDeleting]);
+
   const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!secretInput.trim()) return;
@@ -95,6 +108,10 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onClose }) => {
   };
 
   const handleAction = async (reportKey: string, action: 'mark_reviewed' | 'delete') => {
+    if (action === 'delete') {
+      if (isDeleting) return;
+      setIsDeleting(true);
+    }
     try {
       const res = await fetch(apiUrl('/api/admin/reports/action'), {
         method: 'POST',
@@ -115,12 +132,19 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onClose }) => {
             setActiveReportDetail({ ...activeReportDetail, status: 'reviewed' });
           }
         }
+        if (action === 'delete') {
+          setPendingDeleteReport(null);
+        }
         fetchReports(adminSecret);
       } else {
         showNotification(data.error || 'خطا در انجام عملیات');
       }
-    } catch (err) {
+    } catch {
       showNotification('خطا در شبکه');
+    } finally {
+      if (action === 'delete') {
+        setIsDeleting(false);
+      }
     }
   };
 
@@ -428,13 +452,11 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onClose }) => {
                           )}
 
                           <button
-                            onClick={() => {
-                              if (confirm('آیا از حذف این گزارش مطمئن هستید؟')) {
-                                handleAction(report.id, 'delete');
-                              }
-                            }}
+                            type="button"
+                            onClick={() => setPendingDeleteReport(report)}
                             className="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-colors cursor-pointer"
                             title="حذف گزارش"
+                            aria-label="حذف گزارش"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -507,11 +529,8 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onClose }) => {
             {/* Actions */}
             <div className="flex items-center justify-between pt-3 border-t">
               <button
-                onClick={() => {
-                  if (confirm('آیا این گزارش حذف شود؟')) {
-                    handleAction(activeReportDetail.id, 'delete');
-                  }
-                }}
+                type="button"
+                onClick={() => setPendingDeleteReport(activeReportDetail)}
                 className="px-4 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold text-xs transition-all cursor-pointer flex items-center gap-1"
               >
                 <Trash2 className="w-4 h-4" />
@@ -535,6 +554,65 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onClose }) => {
                   بستن
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* In-app Delete Confirmation Modal (replaces blocked window.confirm in iframe / WebView) */}
+      {pendingDeleteReport && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 dir-rtl"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="delete-report-dialog-title"
+          aria-describedby="delete-report-dialog-desc"
+          onClick={() => {
+            if (!isDeleting) setPendingDeleteReport(null);
+          }}
+        >
+          <div
+            className="bg-white rounded-3xl border-2 border-rose-200 w-full max-w-md p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <h3 id="delete-report-dialog-title" className="font-black text-base text-slate-900">
+                  تأیید حذف گزارش
+                </h3>
+                <p id="delete-report-dialog-desc" className="text-xs text-slate-600 leading-relaxed">
+                  آیا از حذف دائمی این گزارش مطمئن هستید؟ این عمل قابل بازگشت نیست.
+                </p>
+              </div>
+            </div>
+
+            {pendingDeleteReport.question && (
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 text-xs font-bold text-slate-700 line-clamp-2">
+                {pendingDeleteReport.question}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setPendingDeleteReport(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => handleAction(pendingDeleteReport.id, 'delete')}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>{isDeleting ? 'در حال حذف...' : 'بله، حذف شود'}</span>
+              </button>
             </div>
           </div>
         </div>

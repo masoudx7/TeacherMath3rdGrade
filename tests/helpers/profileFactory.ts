@@ -9,7 +9,6 @@ export function makeStudentProfile(overrides: Partial<StudentProfile> = {}): Stu
     level: 1,
     streakDays: 1,
     solvedCount: 0,
-    scannedImagesCount: 0,
     unlockedBadges: [],
     chapterMastery: {
       patterns: 0,

@@ -8,6 +8,7 @@ import {
   isValidAdminSecretHeader,
   getOrCreateStoredProfile,
   getTodayKey,
+  requireStudentAuth,
 } from '../authMiddleware';
 import { generateAndPersistQuestionBatch } from '../aiProviders';
 
@@ -58,10 +59,10 @@ export function createQuestionBankRouter() {
 
   router.post('/api/report-answer', async (req, res) => {
     try {
-      const { sessionId, messageId, question, aiResponse, issueType, explanation, userId, timestamp } =
-        req.body;
+      const { sessionId, messageId, question, aiResponse, issueType, explanation, timestamp } =
+        req.body || {};
 
-      if (!messageId || !question || !aiResponse || !issueType || !userId) {
+      if (!messageId || !question || !aiResponse || !issueType) {
         return res.status(400).json({
           error: 'اطلاعات گزارش ناقص است. لطفاً تمامی فیلدهای الزامی را ارسال کنید.',
         });
@@ -72,13 +73,15 @@ export function createQuestionBankRouter() {
         return res.status(400).json({ error: 'نوع اشکال انتخابی معتبر نیست.' });
       }
 
-      const rateCheck = await checkRateLimit(userId, 10, 3600, 'reports_user');
+      const identity = tokenManager.resolveIdentity(req);
+      const rateCheck = await checkRateLimit(identity.primaryKey, 10, 3600, 'reports_user');
       if (!rateCheck.success) {
         return res.status(429).json({
           error: 'تعداد گزارش‌های شما در این ساعت بیش از حد مجاز (حداکثر ۱۰ گزارش در ساعت) است. لطفاً بعداً دوباره تلاش کنید.',
         });
       }
 
+      const safeReporterId = identity.userId || identity.primaryKey;
       const saved = await reportStore.saveReport({
         sessionId: sessionId || 'default_session',
         messageId,
@@ -86,7 +89,7 @@ export function createQuestionBankRouter() {
         aiResponse,
         issueType,
         explanation,
-        userId,
+        userId: safeReporterId,
         timestamp: timestamp || Date.now(),
       });
 
@@ -148,11 +151,18 @@ export function createQuestionBankRouter() {
     }
   });
 
-  router.post('/api/questions/:id/flag', async (req, res) => {
+  router.post('/api/questions/:id/flag', requireStudentAuth, async (req, res) => {
     try {
+      const authPhone = (req as any).authenticatedPhone as string;
+      const rateCheck = await checkRateLimit(authPhone, 5, 3600, 'rl_flag_q');
+      if (!rateCheck.success) {
+        return res.status(429).json({
+          error: 'تعداد گزارش سوال در این ساعت بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید.',
+        });
+      }
       const questionId = req.params.id;
-      const { reason = 'گزارش اشکال توسط کاربر' } = req.body;
-      const result = await questionBankService.flagQuestion(questionId, reason);
+      const { reason = 'گزارش اشکال توسط کاربر' } = req.body || {};
+      const result = await questionBankService.flagQuestion(questionId, String(reason).slice(0, 200));
       if (!result) {
         return res.status(404).json({ error: 'سوال مورد نظر یافت نشد' });
       }

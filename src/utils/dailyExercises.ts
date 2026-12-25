@@ -1,6 +1,7 @@
 import { ChapterId, QuestionDifficulty, QuizQuestion } from '../types';
 import { CHAPTERS, SAMPLE_QUIZZES } from '../data/curriculum';
 import { getOfflineQuestions } from './offlineQuestionBank';
+import { getTehranDateKey, getTehranYesterdayDateKey } from './tehranDate';
 
 export interface DailyExerciseAttempt {
   questionId: string;
@@ -12,7 +13,7 @@ export interface DailyExerciseAttempt {
 }
 
 export interface DailyHabitState {
-  date: string; // YYYY-MM-DD (local time)
+  date: string; // YYYY-MM-DD (Asia/Tehran time)
   questionIds: string[];
   attempts: Record<string, DailyExerciseAttempt>;
   bonusAwarded: boolean;
@@ -32,16 +33,11 @@ const DAILY_HABIT_STORAGE_KEY = 'ostad_dana_daily_habit_v1';
 const MAX_RECENT_HISTORY = 45;
 
 export function getLocalDateKey(date: Date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  return getTehranDateKey(date);
 }
 
 export function getYesterdayDateKey(date: Date = new Date()): string {
-  const d = new Date(date);
-  d.setDate(d.getDate() - 1);
-  return getLocalDateKey(d);
+  return getTehranYesterdayDateKey(date);
 }
 
 function hashSeed(input: string): number {

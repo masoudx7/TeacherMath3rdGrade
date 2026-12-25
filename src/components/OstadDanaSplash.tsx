@@ -16,12 +16,19 @@ export const OstadDanaSplash: React.FC<OstadDanaSplashProps> = ({
 }) => {
   const [imgError, setImgError] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
+  const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   const handleEnter = () => {
     if (isLeaving) return;
     playSound('success', soundEnabled);
     setIsLeaving(true);
-    setTimeout(() => {
+    timerRef.current = setTimeout(() => {
       onEnter();
     }, 200);
   };
@@ -30,7 +37,7 @@ export const OstadDanaSplash: React.FC<OstadDanaSplashProps> = ({
 
   return (
     <div
-      className={`min-h-[100dvh] w-full bg-[#FBF6EC] text-[#26354D] flex flex-col items-center justify-between px-5 py-8 sm:py-12 relative overflow-x-clip overflow-y-auto select-none dir-rtl transition-all duration-200 ease-out ${
+      className={`min-h-[100dvh] w-full bg-[#FBF6EC] text-[#26354D] flex flex-col items-center justify-between px-5 py-6 sm:py-10 relative overflow-x-clip overflow-y-auto select-none dir-rtl transition-all duration-200 ease-out ${
         isLeaving ? 'opacity-0 scale-[1.03]' : 'opacity-100 scale-100'
       }`}
     >
@@ -54,12 +61,10 @@ export const OstadDanaSplash: React.FC<OstadDanaSplashProps> = ({
       </header>
 
       {/* Main Focal Anchor: Soft Neomorphic Ostad Dana Logo Medallion */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center w-full max-w-lg my-auto py-4">
-        <button
-          type="button"
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center w-full max-w-lg my-auto py-3">
+        <div
           onClick={handleEnter}
-          aria-label="ورود به صفحه استاد دانا"
-          className="group relative flex items-center justify-center p-6 sm:p-8 rounded-full cursor-pointer focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 transition-transform duration-200 ease-out hover:-translate-y-1 active:scale-[0.97]"
+          className="group relative flex items-center justify-center p-5 sm:p-7 rounded-full cursor-pointer transition-transform duration-200 ease-out hover:-translate-y-1 active:scale-[0.98]"
         >
           {/* Outer slow rotating Persian geometric compass ring */}
           <svg
@@ -105,7 +110,7 @@ export const OstadDanaSplash: React.FC<OstadDanaSplashProps> = ({
           </span>
 
           {/* Central Soft Clay Medallion Seal */}
-          <div className="relative w-56 h-56 sm:w-68 sm:h-68 rounded-full bg-gradient-to-b from-white to-[#FFF8EB] p-2.5 shadow-[16px_20px_42px_rgba(166,132,88,0.24),-12px_-12px_32px_rgba(255,255,255,0.92),inset_0_2px_4px_rgba(255,255,255,0.9)] border border-amber-100/90 group-hover:shadow-[18px_24px_48px_rgba(217,119,6,0.24),-12px_-12px_34px_rgba(255,255,255,0.95)] transition-shadow duration-200">
+          <div className="relative w-52 h-52 sm:w-64 sm:h-64 rounded-full bg-gradient-to-b from-white to-[#FFF8EB] p-2.5 shadow-[16px_20px_42px_rgba(166,132,88,0.24),-12px_-12px_32px_rgba(255,255,255,0.92),inset_0_2px_4px_rgba(255,255,255,0.9)] border border-amber-100/90 group-hover:shadow-[18px_24px_48px_rgba(217,119,6,0.24),-12px_-12px_34px_rgba(255,255,255,0.95)] transition-shadow duration-200">
             <div className="w-full h-full rounded-full border-2 border-amber-400/50 overflow-hidden bg-[#FFF9E5] flex items-center justify-center shadow-inner">
               {!imgError ? (
                 <img
@@ -133,27 +138,27 @@ export const OstadDanaSplash: React.FC<OstadDanaSplashProps> = ({
               )}
             </div>
           </div>
-        </button>
+        </div>
 
         {/* Brand Wordmark & Prompt */}
-        <div className="mt-5 sm:mt-6 flex flex-col items-center text-center gap-2.5">
+        <div className="mt-4 sm:mt-5 flex flex-col items-center text-center gap-2">
           <h1 className="text-4xl sm:text-5xl font-extrabold text-[#26354D] tracking-tight text-balance">
             استاد دانا
           </h1>
           <p className="text-sm sm:text-base font-medium text-amber-950/65 max-w-xs sm:max-w-sm leading-relaxed">
             {hasCustomName
-              ? `سلام ${studentName} عزیز! روی نشان استاد دانا بزن تا وارد کلاس بشی`
-              : 'روی نشان استاد دانا بزن تا کلاس ریاضی رو شروع کنیم'}
+              ? `سلام ${studentName} عزیز! آماده تمرین و یادگیری ریاضی هستی؟`
+              : 'همراه مهربان و هوشمند یادگیری گام‌به‌گام ریاضی'}
           </p>
         </div>
 
-        {/* Soft Clay Primary CTA */}
+        {/* Single Clear Soft Clay Primary CTA */}
         <button
           type="button"
           onClick={handleEnter}
-          className="mt-6 clay-btn-primary inline-flex items-center justify-center gap-2.5 px-8 py-3.5 min-h-[50px] rounded-2xl font-bold text-base cursor-pointer whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300"
+          className="mt-5 clay-btn-primary inline-flex items-center justify-center gap-2.5 px-8 py-3.5 min-h-[50px] rounded-2xl font-bold text-base cursor-pointer whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300"
         >
-          <span>ورود به صفحه استاد دانا</span>
+          <span>ورود به کلاس استاد دانا</span>
           <ArrowLeft className="w-5 h-5 shrink-0" />
         </button>
       </main>

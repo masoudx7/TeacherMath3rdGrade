@@ -3,29 +3,46 @@ import { ChapterId, QuizQuestion } from '../../types';
 import { CHAPTERS, SAMPLE_QUIZZES } from '../../data/curriculum';
 import { playSound } from '../../utils/sound';
 import { useQuestionBank } from '../../hooks/useQuestionBank';
-import { saveMistake } from '../../utils/mistakeStore';
 import { addMistakeInstant } from '../../utils/mistakeTracker';
 import { removeOfflineQuestion } from '../../utils/offlineQuestionBank';
 import confetti from 'canvas-confetti';
-import { Sparkles, HelpCircle, CheckCircle2, XCircle, RefreshCw, Lightbulb, Star, Flag, Database } from 'lucide-react';
+import { Sparkles, HelpCircle, CheckCircle2, XCircle, RefreshCw, Lightbulb, Star, Flag, Database, Lock } from 'lucide-react';
 import { ReportQuestionModal } from '../ReportQuestionModal';
+import { QuizVisual } from '../QuizVisual';
+import { MathText } from '../MathText';
+import { getDescriptiveGrade } from '../../utils/descriptiveGrade';
 
 interface AIQuizGeneratorProps {
   soundEnabled: boolean;
   initialChapterId?: ChapterId;
+  isVip?: boolean;
+  onOpenSubscription?: () => void;
   onAddStars: (count: number) => void;
   onIncrementSolved: () => void;
-  onRecordHistory: (chapterId: ChapterId, score: number, total: number) => void;
+  onRecordHistory: (
+    chapterId: ChapterId,
+    score: number,
+    total: number,
+    subTopic?: string,
+    subTopicBreakdown?: Record<string, { correct: number; total: number }>
+  ) => void;
 }
 
 export const AIQuizGenerator: React.FC<AIQuizGeneratorProps> = ({
   soundEnabled,
   initialChapterId = 'patterns',
+  isVip = false,
+  onOpenSubscription,
   onAddStars,
   onIncrementSolved,
   onRecordHistory,
 }) => {
-  const [selectedChapter, setSelectedChapter] = useState<ChapterId>(initialChapterId);
+  const safeInitialChapter: ChapterId = (() => {
+    const ch = CHAPTERS.find((c) => c.id === initialChapterId);
+    if (!ch || (ch.chapterNumber > 2 && !isVip)) return 'patterns';
+    return ch.id;
+  })();
+  const [selectedChapter, setSelectedChapter] = useState<ChapterId>(safeInitialChapter);
 
   // بانک سوالات هوشمند با پر کردن خودکار در پس‌زمینه و ذخیره در دیتابیس تا سقف ۵۰۰۰ سوال (۶۲۵ سوال در هر فصل)
   const {
@@ -48,6 +65,7 @@ export const AIQuizGenerator: React.FC<AIQuizGeneratorProps> = ({
   const [showHint, setShowHint] = useState<boolean>(false);
   const [quizCompleted, setQuizCompleted] = useState<boolean>(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState<boolean>(false);
+  const [subTopicStats, setSubTopicStats] = useState<Record<string, { correct: number; total: number }>>({});
 
   const handleQuestionFlagged = (flaggedId: string) => {
     // حذف فوری سوال پرچم‌گذاری شده از صفحه و حافظه آفلاین دستگاه
@@ -69,17 +87,22 @@ export const AIQuizGenerator: React.FC<AIQuizGeneratorProps> = ({
 
   const currentQ = questions[currentIndex] || questions[0];
 
-  const handleGenerateAIQuiz = async (chapterIdToUse = selectedChapter) => {
-    playSound('click', soundEnabled);
+  const resetQuizState = () => {
     setQuizCompleted(false);
     setCurrentIndex(0);
     setScore(0);
     setSelectedOpt(null);
     setIsAnswered(false);
     setShowHint(false);
+    setSubTopicStats({});
+  };
 
-    // درخواست ۳ سوال جدید از طریق هوک
-    await generateMore();
+  const handleGenerateAIQuiz = async (chapterIdToUse: ChapterId = selectedChapter) => {
+    playSound('click', soundEnabled);
+    resetQuizState();
+
+    // درخواست سوالات جدید دقیقاً برای فصل انتخاب‌شده
+    await generateMore(undefined, chapterIdToUse);
   };
 
   const handleSelectOption = (index: number) => {
@@ -88,6 +111,19 @@ export const AIQuizGenerator: React.FC<AIQuizGeneratorProps> = ({
     setIsAnswered(true);
 
     const isCorrect = index === currentQ.correctAnswerIndex;
+    if (currentQ.subTopic) {
+      const subTopicKey = currentQ.subTopic;
+      setSubTopicStats((prev) => {
+        const cur = prev[subTopicKey] || { correct: 0, total: 0 };
+        return {
+          ...prev,
+          [subTopicKey]: {
+            correct: cur.correct + (isCorrect ? 1 : 0),
+            total: cur.total + 1,
+          },
+        };
+      });
+    }
     if (isCorrect) {
       playSound('correct', soundEnabled);
       setScore(prev => prev + 1);
@@ -96,12 +132,6 @@ export const AIQuizGenerator: React.FC<AIQuizGeneratorProps> = ({
     } else {
       playSound('wrong', soundEnabled);
       // ثبت خودکار در دفترچه اشتباهات جهت مرور هوشمند بعدی
-      saveMistake('current_student', {
-        userId: 'current_student',
-        question: currentQ.question,
-        userAnswer: currentQ.options[index] || '',
-        correctAnswer: currentQ.options[currentQ.correctAnswerIndex] || '',
-      });
       addMistakeInstant(
         selectedChapter,
         currentQ.question,
@@ -120,27 +150,40 @@ export const AIQuizGenerator: React.FC<AIQuizGeneratorProps> = ({
       setIsAnswered(false);
       setShowHint(false);
     } else {
-      // Quiz completed!
+      // Quiz completed! (score was already incremented in handleSelectOption)
       setQuizCompleted(true);
-      playSound('badge', soundEnabled);
-      confetti({ particleCount: 70, spread: 80, origin: { y: 0.6 } });
-      onRecordHistory(selectedChapter, score + (selectedOpt === currentQ.correctAnswerIndex ? 1 : 0), questions.length);
+      const totalQuestions = Math.max(1, questions.length);
+      const percent = Math.round((score / totalQuestions) * 100);
+      if (percent >= 65) {
+        playSound('badge', soundEnabled);
+        confetti({ particleCount: 70, spread: 80, origin: { y: 0.6 } });
+      } else {
+        playSound('click', soundEnabled);
+      }
+      const hasSubTopics = Object.keys(subTopicStats).length > 0;
+      onRecordHistory(
+        selectedChapter,
+        score,
+        questions.length,
+        undefined,
+        hasSubTopics ? subTopicStats : undefined
+      );
     }
   };
 
   return (
-    <div className="bg-white border-2 border-slate-200 rounded-3xl p-6 shadow-md max-w-3xl mx-auto space-y-6 dir-rtl">
+    <div className="clay-card p-5 sm:p-6 max-w-3xl mx-auto space-y-6 dir-rtl">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-slate-100 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-amber-100/80 pb-4">
         <div>
-          <h3 className="font-black text-slate-800 text-xl flex items-center gap-2">
-            <span>آزمون هوشمند فصلی 📝</span>
-            <span className="text-xs bg-amber-100 text-amber-800 border border-amber-300 px-2.5 py-0.5 rounded-full font-bold">
+          <h3 className="font-extrabold text-[#26354D] text-lg sm:text-xl flex items-center gap-2 flex-wrap">
+            <span>آزمون هوشمند فصلی</span>
+            <span className="text-xs bg-amber-100/80 text-amber-900 border border-amber-200/80 px-2.5 py-0.5 rounded-full font-bold">
               تولید شده توسط معلم هوشمند
             </span>
           </h3>
-          <p className="text-xs text-slate-500">ارزیابی هوشمند یادگیری فصل‌های مختلف کتاب ریاضی پایه سوم</p>
-          <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+          <p className="text-xs text-slate-500 mt-0.5">ارزیابی هوشمند یادگیری فصل‌های مختلف کتاب ریاضی پایه سوم</p>
+          <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full tabular-nums">
             <Database className="w-3.5 h-3.5 text-emerald-600" />
             <span>بانک آفلاین ذخیره‌شده: {offlineBankTotal.toLocaleString('fa-IR')} از {maxQuestions.toLocaleString('fa-IR')} سوال</span>
           </div>
@@ -149,7 +192,7 @@ export const AIQuizGenerator: React.FC<AIQuizGeneratorProps> = ({
         <button
           onClick={() => handleGenerateAIQuiz(selectedChapter)}
           disabled={isGenerating || offlineBankTotal >= maxQuestions}
-          className="bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold px-4 py-2 rounded-2xl border-2 border-amber-500 text-xs flex items-center gap-1.5 shadow-xs cursor-pointer transition-all disabled:opacity-50"
+          className="clay-btn-warm font-bold px-4 py-2 rounded-2xl text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <RefreshCw className={`w-4 h-4 ${isGenerating ? 'animate-spin' : ''}`} />
           <span>{isGenerating ? 'در حال طراحی سوالات...' : 'تولید سوالات جدید'}</span>
@@ -160,22 +203,35 @@ export const AIQuizGenerator: React.FC<AIQuizGeneratorProps> = ({
       <div className="space-y-1.5">
         <label className="text-xs font-bold text-slate-600">انتخاب فصل کتاب:</label>
         <div className="flex items-center gap-2 overflow-x-auto pb-2 no-scrollbar">
-          {CHAPTERS.map((ch) => (
-            <button
-              key={ch.id}
-              onClick={() => {
-                setSelectedChapter(ch.id);
-                handleGenerateAIQuiz(ch.id);
-              }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                selectedChapter === ch.id
-                  ? 'bg-sky-500 text-white border-2 border-sky-600 shadow-xs'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              فصل {ch.chapterNumber}: {ch.title}
-            </button>
-          ))}
+          {CHAPTERS.map((ch) => {
+            const locked = ch.chapterNumber > 2 && !isVip;
+            return (
+              <button
+                key={ch.id}
+                onClick={() => {
+                  if (locked) {
+                    playSound('wrong', soundEnabled);
+                    onOpenSubscription?.();
+                    return;
+                  }
+                  if (ch.id === selectedChapter) return;
+                  playSound('click', soundEnabled);
+                  setSelectedChapter(ch.id);
+                  resetQuizState();
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1 ${
+                  selectedChapter === ch.id
+                    ? 'clay-btn-primary'
+                    : locked
+                    ? 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'
+                    : 'clay-soft text-[#26354D] hover:bg-white'
+                }`}
+              >
+                {locked && <Lock className="w-3 h-3 text-amber-700 shrink-0" />}
+                <span>فصل {ch.chapterNumber.toLocaleString('fa-IR')}: {ch.title}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -183,42 +239,74 @@ export const AIQuizGenerator: React.FC<AIQuizGeneratorProps> = ({
       {isGenerating && questions.length === 0 ? (
         <div className="py-12 text-center space-y-3">
           <div className="w-12 h-12 border-4 border-amber-400 border-t-transparent rounded-full animate-spin mx-auto"></div>
-          <p className="text-sm font-bold text-slate-700">معلم هوشمند در حال طراح سوالات آزمون این فصل است... 🤖✨</p>
+          <p className="text-sm font-bold text-slate-700">معلم هوشمند در حال طراحی سوالات آزمون این فصل است... 🤖✨</p>
         </div>
       ) : quizCompleted ? (
         /* Completion Screen */
-        <div className="bg-gradient-to-tr from-amber-100 via-orange-100 to-amber-50 rounded-3xl p-8 text-center space-y-4 border-2 border-amber-300">
-          <div className="w-20 h-20 rounded-full bg-amber-400 border-4 border-white flex items-center justify-center text-4xl mx-auto shadow-md">
-            🏆
-          </div>
-          <h4 className="text-2xl font-black text-slate-900">آفرین قهرمان! آزمون تمام شد! 🎉</h4>
-          <p className="text-sm font-bold text-slate-700">
-            تو به <span className="text-emerald-700 font-black text-xl">{score}</span> از <span className="text-xl font-black text-slate-900">{questions.length}</span> سوال پاسخ درست دادی!
-          </p>
-          <div className="pt-2">
-            <button
-              onClick={() => handleGenerateAIQuiz(selectedChapter)}
-              className="bg-amber-400 hover:bg-amber-500 text-slate-900 font-black px-6 py-3 rounded-2xl border-b-4 border-amber-600 shadow-md cursor-pointer transition-all"
-            >
-              شروع یک آزمون جدید 🔄
-            </button>
-          </div>
-        </div>
+        (() => {
+          const total = Math.max(1, questions.length);
+          const percent = Math.round((score / total) * 100);
+          const grade = getDescriptiveGrade(percent);
+          const heading =
+            percent >= 85
+              ? 'آفرین قهرمان! درخشیدی! 🎉'
+              : percent >= 65
+              ? 'خیلی عالی تلاش کردی! 👏'
+              : percent >= 40
+              ? 'تلاش خوبی بود! با کمی مرور عالی‌تر می‌شی 😊'
+              : 'عیبی نداره قهرمان! با تمرین دوباره یاد می‌گیری 💪';
+          const badgeIcon = percent >= 85 ? '🏆' : percent >= 65 ? '🌟' : percent >= 40 ? '📘' : '💪';
+          return (
+            <div className="bg-gradient-to-tr from-amber-100 via-orange-100 to-amber-50 rounded-3xl p-8 text-center space-y-4 border-2 border-amber-300">
+              <div className="w-20 h-20 rounded-full bg-amber-400 border-4 border-white flex items-center justify-center text-4xl mx-auto shadow-md">
+                {badgeIcon}
+              </div>
+              <h4 className="text-2xl font-black text-slate-900">{heading}</h4>
+              <div className="flex justify-center">
+                <span className={`inline-flex items-center px-4 py-1.5 rounded-full border-2 text-sm font-black ${grade.colorClass}`}>
+                  ارزشیابی توصیفی: {grade.label}
+                </span>
+              </div>
+              <p className="text-sm font-bold text-slate-700">
+                تو به <span className="text-emerald-700 font-black text-xl">{score.toLocaleString('fa-IR')}</span> از{' '}
+                <span className="text-xl font-black text-slate-900">{questions.length.toLocaleString('fa-IR')}</span> سوال پاسخ درست دادی!
+              </p>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  onClick={() => {
+                    playSound('click', soundEnabled);
+                    resetQuizState();
+                  }}
+                  className="clay-soft hover:bg-white text-[#26354D] font-bold px-5 py-3 rounded-2xl cursor-pointer transition-all"
+                >
+                  تکرار همین آزمون
+                </button>
+                <button
+                  onClick={() => handleGenerateAIQuiz(selectedChapter)}
+                  className="clay-btn-warm font-extrabold px-6 py-3 rounded-2xl cursor-pointer"
+                >
+                  شروع یک آزمون جدید
+                </button>
+              </div>
+            </div>
+          );
+        })()
       ) : currentQ ? (
         /* Quiz Question Display */
         <div className="space-y-6">
           {/* Progress Indicator */}
           <div className="flex items-center justify-between text-xs font-bold text-slate-500">
-            <span>سوال {currentIndex + 1} از {questions.length}</span>
+            <span>سوال {(currentIndex + 1).toLocaleString('fa-IR')} از {questions.length.toLocaleString('fa-IR')}</span>
             <div className="flex items-center gap-1">
               <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
               <span>پاسخ درست = ۲ ستاره!</span>
             </div>
           </div>
 
-          {/* Question Text */}
-          <div className="bg-slate-50 border-2 border-slate-200 rounded-3xl p-6 text-slate-800 text-base sm:text-lg font-bold leading-relaxed shadow-xs">
-            {currentQ.question}
+          {/* Question Text & Optional Visual */}
+          <div className="clay-inset rounded-3xl p-5 sm:p-6 text-[#26354D] text-base sm:text-lg font-bold leading-relaxed space-y-4">
+            <p><MathText text={currentQ.question} /></p>
+            <QuizVisual visualType={currentQ.visualType} visualData={currentQ.visualData} />
           </div>
 
           {/* Hint & Report Action Row */}
@@ -226,7 +314,7 @@ export const AIQuizGenerator: React.FC<AIQuizGeneratorProps> = ({
             <button
               type="button"
               onClick={() => setShowHint(!showHint)}
-              className="text-xs bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="clay-soft text-xs hover:bg-amber-50 text-amber-900 px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <Lightbulb className="w-4 h-4 text-amber-600" />
               <span>{showHint ? 'پنهان کردن راهنمایی' : 'راهنمایی کوچک معلم'}</span>
@@ -235,29 +323,29 @@ export const AIQuizGenerator: React.FC<AIQuizGeneratorProps> = ({
             <button
               type="button"
               onClick={() => setIsReportModalOpen(true)}
-              className="text-xs text-slate-400 hover:text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 rounded-xl border border-transparent hover:border-rose-200 transition-all flex items-center gap-1.5 font-bold cursor-pointer"
+              className="text-xs text-slate-500 hover:text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 rounded-xl border border-transparent hover:border-rose-200 transition-all flex items-center gap-1.5 font-bold cursor-pointer"
               title="گزارش اشکال یا خطا در سوال"
             >
               <Flag className="w-3.5 h-3.5 text-rose-500" />
-              <span>گزارش سوال ⚠️</span>
+              <span>گزارش سوال</span>
             </button>
           </div>
 
           {showHint && (
-            <div className="mt-2 bg-amber-100/70 border border-amber-300 text-amber-900 rounded-2xl p-3 text-xs font-bold animate-fadeIn">
-              💡 {currentQ.hint}
+            <div className="mt-2 bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl p-3 text-xs font-bold animate-fadeIn">
+              💡 <MathText text={currentQ.hint} />
             </div>
           )}
 
           {/* Options */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {currentQ.options.map((optionText, idx) => {
-              let btnStyle = 'bg-white hover:bg-slate-100 text-slate-800 border-2 border-slate-200';
+              let btnStyle = 'clay-soft hover:bg-white text-[#26354D]';
               if (isAnswered) {
                 if (idx === currentQ.correctAnswerIndex) {
-                  btnStyle = 'bg-emerald-500 text-white border-2 border-emerald-600 shadow-md';
+                  btnStyle = 'bg-emerald-600 text-white border border-emerald-700 shadow-sm';
                 } else if (selectedOpt === idx) {
-                  btnStyle = 'bg-rose-500 text-white border-2 border-rose-600';
+                  btnStyle = 'bg-rose-600 text-white border border-rose-700';
                 } else {
                   btnStyle = 'bg-slate-100 text-slate-400 border border-slate-200 opacity-60';
                 }
@@ -268,9 +356,9 @@ export const AIQuizGenerator: React.FC<AIQuizGeneratorProps> = ({
                   key={idx}
                   onClick={() => handleSelectOption(idx)}
                   disabled={isAnswered}
-                  className={`p-4 rounded-2xl text-right font-bold text-sm sm:text-base transition-all cursor-pointer shadow-xs flex items-center justify-between ${btnStyle}`}
+                  className={`p-4 rounded-2xl text-right font-bold text-sm sm:text-base transition-all cursor-pointer flex items-center justify-between ${btnStyle}`}
                 >
-                  <span>{optionText}</span>
+                  <span><MathText text={optionText} /></span>
                   {isAnswered && idx === currentQ.correctAnswerIndex && <CheckCircle2 className="w-5 h-5 text-white shrink-0" />}
                   {isAnswered && selectedOpt === idx && idx !== currentQ.correctAnswerIndex && <XCircle className="w-5 h-5 text-white shrink-0" />}
                 </button>
@@ -280,20 +368,20 @@ export const AIQuizGenerator: React.FC<AIQuizGeneratorProps> = ({
 
           {/* Explanation & Next */}
           {isAnswered && (
-            <div className="bg-emerald-50 border-2 border-emerald-300 rounded-3xl p-5 space-y-3 animate-fadeIn">
+            <div className="bg-emerald-50 border border-emerald-200 rounded-3xl p-5 space-y-3 animate-fadeIn">
               <div className="font-bold text-emerald-900 text-sm flex items-center gap-1.5">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600" />
                 <span>توضیح کامل معلم:</span>
               </div>
               <p className="text-xs sm:text-sm text-slate-800 font-medium leading-relaxed">
-                {currentQ.explanation}
+                <MathText text={currentQ.explanation} />
               </p>
 
               <button
                 onClick={handleNextQuestion}
-                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3 rounded-2xl border-b-4 border-emerald-800 text-sm shadow-md cursor-pointer transition-all active:translate-y-1"
+                className="clay-btn-primary w-full font-bold py-3.5 rounded-2xl text-sm cursor-pointer"
               >
-                {currentIndex + 1 < questions.length ? 'سوال بعدی ⬅️' : 'مشاهده نتیجه آزمون 🏆'}
+                {currentIndex + 1 < questions.length ? 'سوال بعدی ←' : 'مشاهده نتیجه آزمون'}
               </button>
             </div>
           )}

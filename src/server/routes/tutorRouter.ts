@@ -13,12 +13,11 @@ import { COMPACT_QUESTION_SYSTEM_PROMPT } from '../../services/questionBankServi
 import { checkAiQuota, consumeAiQuota } from '../../utils/subscriptionManager';
 import { tokenManager } from '../../services/tokenManager';
 import { getOrCreateStoredProfile } from '../authMiddleware';
+import { getTehranDateKey } from '../../utils/tehranDate';
 import {
   generateGeminiContentWithFallback,
   callDeepSeekChat,
   generateGroqContent,
-  parseBase64Image,
-  IMAGE_SOLVER_SYSTEM_INSTRUCTION,
   DAILY_TIP_SYSTEM_INSTRUCTION,
 } from '../aiProviders';
 
@@ -39,9 +38,10 @@ export function createTutorRouter() {
       return res.status(400).json({ error: 'متن سوال الزامی است.' });
     }
     const prompt = rawPrompt.trim().slice(0, 1200);
+    let identity = tokenManager.resolveIdentity(req);
+    let quotaReserved = false;
 
     try {
-      const identity = tokenManager.resolveIdentity(req);
       // Only load persistent VIP profile for JWT-authenticated students (never spoofable via body)
       const storedProfile = identity.userId ? await getOrCreateStoredProfile(identity.userId) : null;
 
@@ -64,7 +64,16 @@ export function createTutorRouter() {
         });
       }
 
-      // ۲. بررسی و ثبت سهمیه روزانه در TokenManager سمت سرور
+      // ۲. ابتدا محدودیت سرعت (Rate Limit) بر اساس کلید امن هویت/IP
+      const rateLimit = await checkRateLimit(identity.primaryKey, 50, 3600, 'rl_tutor_chat');
+      if (!rateLimit.success) {
+        const resetTime = new Date(rateLimit.resetTime).toLocaleTimeString('fa-IR');
+        return res.status(429).json({
+          error: `تعداد سوالات شما در این ساعت به پایان رسیده است. لطفاً بعد از ساعت ${resetTime} مجدداً تمرین کنیم قهرمانم! 🌟`,
+        });
+      }
+
+      // ۳. بررسی و ثبت سهمیه روزانه در TokenManager سمت سرور
       const profileQuota = checkAiQuota(storedProfile);
       if (!profileQuota.allowed) {
         return res.status(402).json({
@@ -85,16 +94,7 @@ export function createTutorRouter() {
         });
       }
 
-      const userId = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || 'anonymous';
-      if (userId) {
-        const rateLimit = await checkRateLimit(userId, 50);
-        if (!rateLimit.success) {
-          const resetTime = new Date(rateLimit.resetTime).toLocaleTimeString('fa-IR');
-          return res.status(429).json({
-            error: `تعداد سوالات شما در این ساعت به پایان رسیده است. لطفاً بعد از ساعت ${resetTime} مجدداً تمرین کنیم قهرمانم! 🌟`,
-          });
-        }
-      }
+      quotaReserved = true;
 
       const contents: any[] = [];
       if (Array.isArray(history) && history.length > 0) {
@@ -148,13 +148,18 @@ export function createTutorRouter() {
         console.warn('[Gemini Chat Error / Quota Exhausted]:', err?.message || err);
       }
 
+      const persistAndReturnQuota = async () => {
+        if (!storedProfile) return undefined;
+        const updatedStored = consumeAiQuota(storedProfile);
+        await userStore
+          .saveProfile({ ...storedProfile, ...updatedStored, updatedAt: new Date().toISOString() })
+          .catch(() => {});
+        return updatedStored.subscription;
+      };
+
       if (responseText && responseText.trim()) {
-        if (storedProfile) {
-          const updatedStored = consumeAiQuota(storedProfile);
-          await userStore
-            .saveProfile({ ...storedProfile, ...updatedStored, updatedAt: new Date().toISOString() })
-            .catch(() => {});
-        }
+        const subscription = await persistAndReturnQuota();
+        quotaReserved = false;
         const validated = validateAndCorrectTutorResponse(responseText, {
           userTurns,
           studentPrompt: prompt,
@@ -165,6 +170,7 @@ export function createTutorRouter() {
           issuesCount: validated.issues.length,
           remainingRequests: tmCheck.remainingRequests,
           dailyLimit: tmCheck.dailyLimit,
+          ...(subscription ? { subscription } : {}),
         });
       }
 
@@ -178,12 +184,8 @@ export function createTutorRouter() {
             'tutor_chat'
           );
           if (groqText && groqText.trim()) {
-            if (storedProfile) {
-              const updatedStored = consumeAiQuota(storedProfile);
-              await userStore
-                .saveProfile({ ...storedProfile, ...updatedStored, updatedAt: new Date().toISOString() })
-                .catch(() => {});
-            }
+            const subscription = await persistAndReturnQuota();
+            quotaReserved = false;
             const validated = validateAndCorrectTutorResponse(groqText, {
               userTurns,
               studentPrompt: prompt,
@@ -193,6 +195,7 @@ export function createTutorRouter() {
               provider: 'groq',
               remainingRequests: tmCheck.remainingRequests,
               dailyLimit: tmCheck.dailyLimit,
+              ...(subscription ? { subscription } : {}),
             });
           }
         } catch (groqErr: any) {
@@ -210,12 +213,8 @@ export function createTutorRouter() {
             'tutor_chat'
           );
           if (dsText && dsText.trim()) {
-            if (storedProfile) {
-              const updatedStored = consumeAiQuota(storedProfile);
-              await userStore
-                .saveProfile({ ...storedProfile, ...updatedStored, updatedAt: new Date().toISOString() })
-                .catch(() => {});
-            }
+            const subscription = await persistAndReturnQuota();
+            quotaReserved = false;
             const validated = validateAndCorrectTutorResponse(dsText, {
               userTurns,
               studentPrompt: prompt,
@@ -225,6 +224,7 @@ export function createTutorRouter() {
               provider: 'deepseek',
               remainingRequests: tmCheck.remainingRequests,
               dailyLimit: tmCheck.dailyLimit,
+              ...(subscription ? { subscription } : {}),
             });
           }
         } catch (dsErr: any) {
@@ -232,125 +232,47 @@ export function createTutorRouter() {
         }
       }
 
+      if (quotaReserved) {
+        await tokenManager.refundRequest(identity, 'tutor_chat').catch(() => {});
+        quotaReserved = false;
+      }
+
       const fallbackMessage = `سلام قهرمان! استاد دانا در این لحظه ترافیک سنگینی از سوالات بچه‌ها رو داره و تارهای صوتی‌اش کمی خسته شده! 🦉☕\n\nاما ریاضی سوم دبستان هیچ‌وقت متوقف نمیشه! برای سوال جالب تو: «${prompt}»، یادت باشه که توی حل مسئله‌های ریاضی همیشه اول باید داده‌ها رو جدا کنیم و قدم‌به‌قدم پیش بریم. دوست داری کدوم بخش از این مسئله رو با کمک جدول ارزش مکانی یا رسم شکل حل کنیم؟ ✨`;
       const quotaValidated = validateAndCorrectTutorResponse(fallbackMessage);
       return res.json({
         text: quotaValidated.cleanText,
         isQuotaFallback: true,
+        refunded: true,
       });
     } catch (criticalErr: any) {
+      if (quotaReserved) {
+        await tokenManager.refundRequest(identity, 'tutor_chat').catch(() => {});
+      }
       console.error('[Critical Tutor Chat Exception]:', criticalErr);
       const safeFallback = generateFallbackTutorResponse(prompt);
       const validatedFallback = validateAndCorrectTutorResponse(safeFallback);
-      return res.json({ text: validatedFallback.cleanText, isFallback: true });
+      return res.json({ text: validatedFallback.cleanText, isFallback: true, refunded: quotaReserved });
     }
   });
 
-  // 2. Solve Image Math Problem API (OCR & Step-by-Step)
-  router.post(['/api/tutor/solve-image', '/tutor/solve-image', '/solve-image'], async (req, res) => {
-    try {
-      const { imageBase64, mimeType = 'image/png', userQuestion = '' } = req.body || {};
-      if (!imageBase64 || typeof imageBase64 !== 'string') {
-        return res.status(400).json({ error: 'تصویر ارسال نشده است.' });
-      }
-      if (imageBase64.length > 5_000_000) {
-        return res.status(413).json({ error: 'حجم تصویر ارسالی بیش از حد مجاز (حداکثر ۳.۵ مگابایت) است.' });
-      }
-
-      const { cleanBase64, mimeType: extractedMime } = parseBase64Image(imageBase64, mimeType);
-      const allowedImageMimes = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
-      if (!allowedImageMimes.has(extractedMime.toLowerCase())) {
-        return res.status(400).json({ error: 'فرمت تصویر پشتیبانی نمی‌شود. لطفاً عکس PNG، JPG یا WEBP ارسال کنید.' });
-      }
-
-      const identity = tokenManager.resolveIdentity(req);
-      const ocrRate = await checkRateLimit(identity.primaryKey, 20, 3600, 'rl_ocr');
-      if (!ocrRate.success) {
-        return res.status(429).json({
-          error: 'تعداد اسکن عکس در این ساعت به حد مجاز رسیده است. لطفاً کمی بعد دوباره تلاش کنید.',
-          code: 'RATE_LIMIT_EXCEEDED',
-        });
-      }
-
-      const storedProfile = identity.userId ? await getOrCreateStoredProfile(identity.userId) : null;
-      const tmCheck = await tokenManager.checkAndConsumeRequest(identity, storedProfile, 'solve_image');
-      if (!tmCheck.allowed) {
-        return res.status(429).json({
-          error: tmCheck.message || 'سهمیه روزانه پردازش تصویر شما به پایان رسیده است. لطفاً فردا دوباره امتحان کنید.',
-          code: 'QUOTA_EXCEEDED',
-          reason: tmCheck.reason,
-          remainingRequests: 0,
-          dailyLimit: tmCheck.dailyLimit,
-          resetAtIso: tmCheck.resetAtIso,
-        });
-      }
-
-      const promptText = `این تصویر تمرین ریاضی سوم دبستان را تحلیل کن و قدم‌به‌گام حلش کن.${
-        userQuestion ? ` یادداشت دانش‌آموز: ${String(userQuestion).slice(0, 200)}` : ''
-      }`;
-
-      let responseText = '';
-      try {
-        responseText = await generateGeminiContentWithFallback(
-          [
-            {
-              role: 'user',
-              parts: [
-                { inlineData: { data: cleanBase64, mimeType: extractedMime } },
-                { text: promptText },
-              ],
-            },
-          ],
-          {
-            systemInstruction: IMAGE_SOLVER_SYSTEM_INSTRUCTION,
-            temperature: 0.35,
-            maxOutputTokens: 700,
-            endpointTag: 'solve_image',
-            identity,
-          }
-        );
-      } catch (err: any) {
-        if (err?.message === 'GEMINI_API_KEY_MISSING') {
-          throw err;
-        }
-      }
-
-      if (responseText) {
-        if (storedProfile) {
-          const updatedStored = consumeAiQuota(storedProfile);
-          await userStore
-            .saveProfile({ ...storedProfile, ...updatedStored, updatedAt: new Date().toISOString() })
-            .catch(() => {});
-        }
-        return res.json({
-          explanation: responseText,
-          remainingRequests: tmCheck.remainingRequests,
-          dailyLimit: tmCheck.dailyLimit,
-        });
-      }
-
-      throw new Error('امکان تحلیل تصویر با مدل‌های هوش مصنوعی وجود نداشت.');
-    } catch (err: any) {
-      console.warn('[Image Solver Quota/Error Fallback]:', err?.message || err);
-      if (err?.message === 'GEMINI_API_KEY_MISSING') {
-        return res.status(500).json({
-          error: 'کلید API تنظیم نشده است. لطفاً در تنظیمات محیطی متغیر GEMINI_API_KEY را تنظیم کنید.',
-        });
-      }
-      return res.json({
-        explanation: `تصویر تمرین شما دریافت شد! 📸🦉\n\nاز آنجا که در این لحظه ترافیک پردازش تصویر بالاست، استاد دانا پیشنهاد می‌کند ابتدا به سوالات تمرین نگاهی بیندازید. برای حل این تمرین، کافی است اعداد را یادداشت کنید و قدم‌به‌قدم با کمک روش کتاب درسی حلش کنید. دوست داری در کدام بخش بیشتر راهنمایی‌ات کنم؟ ✨`,
-        isQuotaFallback: true,
-      });
-    }
-  });
-
-  // 3. Generate Custom Quiz Questions API
+  // 2. Generate Custom Quiz Questions API
   router.post(['/api/tutor/generate-quiz', '/tutor/generate-quiz', '/generate-quiz'], async (req, res) => {
-    const { chapterId = 'patterns', chapterTitle, difficulty = 'medium', count = 3 } = req.body;
+    const { chapterId = 'patterns', chapterTitle, difficulty = 'medium', count = 3 } = req.body || {};
     const safeCount = Math.min(5, Math.max(1, Number(count) || 3));
+    const identity = tokenManager.resolveIdentity(req);
+    let quotaReserved = false;
 
     try {
-      const identity = tokenManager.resolveIdentity(req);
+      const rateLimit = await checkRateLimit(identity.primaryKey, 30, 3600, 'rl_generate_quiz');
+      if (!rateLimit.success) {
+        const fallbackList = SAMPLE_QUIZZES[chapterId] || SAMPLE_QUIZZES['patterns'] || [];
+        return res.json({
+          questions: [...fallbackList].sort(() => 0.5 - Math.random()).slice(0, safeCount),
+          fallback: true,
+          rateLimited: true,
+        });
+      }
+
       const storedProfile = identity.userId ? await getOrCreateStoredProfile(identity.userId) : null;
       const tmCheck = await tokenManager.checkAndConsumeRequest(identity, storedProfile, 'generate_quiz');
 
@@ -359,6 +281,7 @@ export function createTutorRouter() {
         const questions = [...fallbackList].sort(() => 0.5 - Math.random()).slice(0, safeCount);
         return res.json({ questions, fallback: true, quotaLimited: true });
       }
+      quotaReserved = true;
 
       let responseText = '';
       const prompt = `${safeCount} سوال چهارگزینه‌ای ریاضی سوم دبستان فصل «${chapterTitle || chapterId}» سطح «${difficulty}» بساز.`;
@@ -398,6 +321,7 @@ export function createTutorRouter() {
         try {
           const quizData = JSON.parse(responseText);
           if (Array.isArray(quizData) && quizData.length > 0) {
+            quotaReserved = false;
             return res.json({ questions: quizData });
           }
         } catch {
@@ -405,19 +329,27 @@ export function createTutorRouter() {
         }
       }
 
+      if (quotaReserved) {
+        await tokenManager.refundRequest(identity, 'generate_quiz').catch(() => {});
+        quotaReserved = false;
+      }
+
       const fallbackList = SAMPLE_QUIZZES[chapterId] || SAMPLE_QUIZZES['patterns'] || [];
-      const questions = [...fallbackList].sort(() => 0.5 - Math.random()).slice(0, count);
-      return res.json({ questions, fallback: true });
+      const questions = [...fallbackList].sort(() => 0.5 - Math.random()).slice(0, safeCount);
+      return res.json({ questions, fallback: true, refunded: true });
     } catch {
+      if (quotaReserved) {
+        await tokenManager.refundRequest(identity, 'generate_quiz').catch(() => {});
+      }
       const fallbackList = SAMPLE_QUIZZES[chapterId] || SAMPLE_QUIZZES['patterns'] || [];
-      return res.json({ questions: fallbackList.slice(0, count), fallback: true });
+      return res.json({ questions: fallbackList.slice(0, safeCount), fallback: true });
     }
   });
 
   // 4. Cached Daily Math Tip Engine
   router.get(['/api/tutor/daily-tip', '/tutor/daily-tip', '/daily-tip'], async (req, res) => {
     const forceRefresh = req.query.refresh === 'true';
-    const todayDateStr = new Date().toISOString().split('T')[0];
+    const todayDateStr = getTehranDateKey();
 
     if (!forceRefresh && dailyTipCache && dailyTipCache.date === todayDateStr && dailyTipCache.tip) {
       tokenManager.recordCacheHitSaved('daily_tip');

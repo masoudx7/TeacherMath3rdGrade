@@ -357,7 +357,7 @@ export const SAFE_VERIFIED_RESPONSES: VerifiedSafeItem[] = [
     keywords: ['۷ ضربدر ۸', 'هفت هشت تا', '۷ ضرب ۸', '8*7'],
     patterns: [/(۷|7)\s*(×|\*|ضربدر)\s*(۸|8)/i, /(۸|8)\s*(×|\*|ضربدر)\s*(۷|7)/i, /هفت\s+هشت\s+تا/i],
     socraticResponse: `آفرین! یکی از مهم‌ترین ضرب‌های کتاب سوم همین ضربه: ۷ × ۸ 🎯
-بیا از قانون پخش‌پذیری که در کلاس یاد گرفتیم استفاده کنیم:
+بیا از ترفند شکستن عدد به دسته‌های راحت‌تر که در کلاس یاد گرفتیم استفاده کنیم:
 عدد ۸ رو می‌شکنیم به (۵ + ۳).
 حالا ۷ رو در ۵ ضرب کن و ۷ رو در ۳ ضرب کن:
 ۷ × ۵ میشه ۳۵
@@ -459,12 +459,12 @@ export const SAFE_VERIFIED_RESPONSES: VerifiedSafeItem[] = [
 قانون طلایی کتاب سوم:
 «هر ۱ تومان برابر با ۱۰ ریال است.»
 یعنی:
-- از **ریال به تومان**: یک صفر از جلوی عدد برمی‌داریم! (تقسیم بر ۱۰)
-  مثال: ۷۰,۰۰۰ ریال = ۷,۰۰۰ تومان
-- از **تومان به ریال**: یک صفر به جلوی عدد اضافه می‌کنیم! (ضربدر ۱۰)
+- از **ریال به تومان**: یک صفر از سمت راست (خانه یکان) برمی‌داریم! (تقسیم بر ۱۰)
+  مثال: ۷۰،۰۰۰ ریال = ۷،۰۰۰ تومان
+- از **تومان به ریال**: یک صفر به سمت راست (خانه یکان) اضافه می‌کنیم! (ضربدر ۱۰)
 
-حالا به من بگو: یک خوراکی خوشمزه که قیمتش ۴۰,۰۰۰ ریال هست، چند تومان میشه؟ فقط کافیه یک صفرش رو حذف کنی! 🍬💵`,
-    guidingQuestion: '۴۰,۰۰۰ ریال چند تومان می‌شود؟'
+حالا به من بگو: یک خوراکی خوشمزه که قیمتش ۴۰،۰۰۰ ریال هست، چند تومان میشه؟ فقط کافیه یک صفرش رو از سمت راست برداری! 🍬💵`,
+    guidingQuestion: '۴۰،۰۰۰ ریال چند تومان می‌شود؟'
   },
 
   // --- ارزش مکانی و تقریب ---
@@ -481,10 +481,10 @@ export const SAFE_VERIFIED_RESPONSES: VerifiedSafeItem[] = [
 طبقه سوم: **صدگان**
 طبقه چهارم: **هزارگان** (مهمان جدید پایه سوم!)
 
-مثلاً در عدد ۳,۴۲۵:
-رقم ۳ در خانه هزارگان است و ارزش آن ۳,۰۰۰ است.
+مثلاً در عدد ۳،۴۲۵:
+رقم ۳ در خانه هزارگان است و ارزش آن ۳،۰۰۰ است.
 حالا تو بگو: رقم ۴ در این عدد در کدام خانه نشسته و ارزشش چقدره؟ 🌟🧮`,
-    guidingQuestion: 'در عدد ۳,۴۲۵ رقم ۴ در چه مرتبه‌ای قرار دارد؟'
+    guidingQuestion: 'در عدد ۳،۴۲۵ رقم ۴ در چه مرتبه‌ای قرار دارد؟'
   },
   {
     id: 'safe_rounding_concept',
@@ -538,13 +538,20 @@ export const SAFE_VERIFIED_RESPONSES: VerifiedSafeItem[] = [
     keywords: ['چوب خط', 'چوب‌خط', 'آمار سوم', 'نمودار ستونی'],
     patterns: [/چوب[\s-]*خط/i, /نمودار\s+ستونی/i],
     socraticResponse: `چوب‌خط یک ابزار فوق‌العاده برای شمارش سریع و بدون اشتباهه! 📊✏️
-چهار تا خط عمودی می‌کشیم: ||||
-و خط پنجم رو به صورت کج از روی اون‌ها رد می‌کنیم: 卌
-این یک بسته ۵ تایی شد!
+چهار تا خط راست (عمودی) کنار هم می‌کشیم و خط پنجم رو کج (مورب) از روی اون‌ها رد می‌کنیم تا یک **بسته ۵تایی** ساخته بشه!
 حالا هر وقت بسته‌های ۵تایی دیدیم، ۵ تا ۵ تا می‌شماریم: ۵، ۱۰، ۱۵...
 
 اگر ۳ تا بسته ۵تایی چوب‌خط و ۲ تا خط تکی داشته باشیم، کلاً چند تا میشه عزیز دلم؟ 🖐️🖐️🖐️✌️`,
-    guidingQuestion: '۳ بسته ۵ تایی به اضافه ۲ تا چوب خط تکی چقدر میشه؟'
+    guidingQuestion: '۳ بسته ۵ تایی به اضافه ۲ تا چوب خط تکی چقدر میشه؟',
+    svgDiagram: `<svg width="140" height="58" viewBox="0 0 140 58" xmlns="http://www.w3.org/2000/svg" style="margin: 0 auto; display: block;" aria-label="نمودار یک بسته ۵تایی چوب‌خط">
+      <rect x="4" y="4" width="132" height="50" rx="12" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <line x1="28" y1="14" x2="28" y2="44" stroke="#1E293B" stroke-width="4" stroke-linecap="round"/>
+      <line x1="40" y1="14" x2="40" y2="44" stroke="#1E293B" stroke-width="4" stroke-linecap="round"/>
+      <line x1="52" y1="14" x2="52" y2="44" stroke="#1E293B" stroke-width="4" stroke-linecap="round"/>
+      <line x1="64" y1="14" x2="64" y2="44" stroke="#1E293B" stroke-width="4" stroke-linecap="round"/>
+      <line x1="20" y1="42" x2="72" y2="16" stroke="#DC2626" stroke-width="4" stroke-linecap="round"/>
+      <text x="104" y="34" font-size="14" font-weight="bold" fill="#92400E" text-anchor="middle">= ۵ تا</text>
+    </svg>`
   },
 
   // --- مکالمه دوستانه و مرزهای ایمنی ---
@@ -575,12 +582,16 @@ export const SAFE_VERIFIED_RESPONSES: VerifiedSafeItem[] = [
 // ۴. موتور جستجوی پاسخ‌های ایمن (Verified Fast-Path Search)
 // ---------------------------------------------------------------------------
 
+const MATH_PROMPT_GUARD_REGEX = /[0-9۰-۹×÷\+\-=]|ضرب|تقسیم|کسر|محیط|مساحت|ساعت|تومان|ریال|الگو|جمع|تفریق|چند|چقدر|بزرگ|کوچک|تقریب|مکانی|چوب[\s‌]*خط|زاویه|متر/;
+
 export function findVerifiedSafeResponse(userInput: string): VerifiedSafeItem | null {
   if (!userInput) return null;
   const cleanInput = userInput.trim().toLowerCase();
+  const hasMathContent = MATH_PROMPT_GUARD_REGEX.test(cleanInput);
 
   // ۱. بررسی تطابق با الگوهای Regex
   for (const item of SAFE_VERIFIED_RESPONSES) {
+    if (item.id === 'safe_greeting' && hasMathContent) continue;
     for (const pattern of item.patterns) {
       if (pattern.test(cleanInput)) {
         return item;
@@ -590,6 +601,7 @@ export function findVerifiedSafeResponse(userInput: string): VerifiedSafeItem | 
 
   // ۲. بررسی تطابق با کلیدواژه‌های اصلی
   for (const item of SAFE_VERIFIED_RESPONSES) {
+    if (item.id === 'safe_greeting' && hasMathContent) continue;
     const matched = item.keywords.some((kw) => cleanInput.includes(kw.toLowerCase()));
     if (matched) {
       return item;
@@ -605,7 +617,7 @@ export interface TutorValidationContext {
   allowFinalConfirmation?: boolean;
 }
 
-const UPPER_GRADE_BANNED_TERMS = /(?:عدد\s+منفی|اعداد\s+منفی|اعشاری|درصد|جذر|مختصات\s+دکارتی|رادیکال|انتگرال|توزیع‌پذیری)/;
+const UPPER_GRADE_BANNED_TERMS = /(?:عدد\s+منفی|اعداد\s+منفی|اعشاری|درصد|جذر|مختصات\s+دکارتی|رادیکال|انتگرال|توزیع‌پذیری|پخش‌پذیری)/;
 
 function sanitizeSvgBlock(svg: string): string {
   return svg
@@ -863,9 +875,9 @@ export function validateAndCorrectTutorResponse(
     }
 
     const promptExpected = extractSimplePromptAnswer(ctx.studentPrompt);
-    if (promptExpected !== null && promptExpected >= 10) {
+    if (promptExpected !== null && promptExpected >= 0) {
       const targetFa = toPersianDigits(promptExpected);
-      const bareLeakRegex = new RegExp(`(?:میشه|می‌شود|=|است)\\s*${targetFa}(?![۰-۹])`, 'g');
+      const bareLeakRegex = new RegExp(`(?:میشه|می‌شود|=|است)\\s*(?<![۰-۹])${targetFa}(?![۰-۹])`, 'g');
       working = working.replace(bareLeakRegex, () => {
         corrected = true;
         issues.push({
@@ -879,9 +891,9 @@ export function validateAndCorrectTutorResponse(
   }
 
   // قانون ۴: جایگزینی واژگان سخت بزرگسالانه و تلطیف لحن تند
-  if (UPPER_GRADE_BANNED_TERMS.test(working) || /(?:توزیع‌پذیری|معادله|ضریب)/.test(working)) {
+  if (UPPER_GRADE_BANNED_TERMS.test(working) || /(?:توزیع‌پذیری|پخش‌پذیری|معادله|ضریب)/.test(working)) {
     working = working
-      .replace(/توزیع‌پذیری/g, 'شکستن عدد به دسته‌های راحت‌تر')
+      .replace(/(?:توزیع‌پذیری|پخش‌پذیری)/g, 'شکستن عدد به دسته‌های راحت‌تر')
       .replace(/معادله/g, 'جای خالی ریاضی')
       .replace(/ضریب/g, 'شماره دسته');
     corrected = true;

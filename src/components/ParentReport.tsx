@@ -4,6 +4,8 @@ import { CHAPTERS } from '../data/curriculum';
 import { playSound } from '../utils/sound';
 import { ParentalConsentModal } from './ParentalConsentModal';
 import { BADGES } from '../data/playstationTrophies';
+import { getDescriptiveGrade } from '../utils/descriptiveGrade';
+import { analyzeChapterProgress, computeChapter5SubTopicBreakdown } from '../utils/parentReportAnalysis';
 import { 
   Users, 
   Award, 
@@ -35,46 +37,55 @@ export const ParentReport: React.FC<ParentReportProps> = ({ profile, soundEnable
   const [copied, setCopied] = useState(false);
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
 
-  // Compute stats
-  const masteryValues: number[] = Object.values(profile.chapterMastery || {});
-  const totalMastery = masteryValues.length > 0
-    ? Math.round(masteryValues.reduce((acc: number, curr: number) => acc + (curr || 0), 0) / masteryValues.length)
-    : 0;
-
-  const strongChapters: string[] = [];
-  const weakChapters: string[] = [];
-
-  CHAPTERS.forEach(c => {
-    const mastery = profile.chapterMastery[c.id as ChapterId] || 0;
-    if (mastery >= 70) {
-      strongChapters.push(c.title);
-    } else if (mastery < 40) {
-      weakChapters.push(c.title);
-    }
-  });
+  // Compute chapter progress separating unstarted chapters from genuinely weak ones
+  const {
+    attemptedChaptersCount,
+    averageAttemptedMastery: totalMastery,
+    strongChapters,
+    weakChapters,
+    notStartedChapters,
+    chapterStates,
+  } = analyzeChapterProgress(profile.chapterMastery, profile.history);
+  const ch5SubTopics = computeChapter5SubTopicBreakdown(profile.subTopicMastery, profile.history);
 
   const getAssessmentLabel = (percent: number) => {
-    if (percent >= 85) return { text: 'بسیار عالی و مسلط', color: 'text-emerald-700 bg-emerald-100 border-emerald-300' };
-    if (percent >= 65) return { text: 'خوب و رضایت‌بخش', color: 'text-blue-700 bg-blue-100 border-blue-300' };
-    if (percent >= 40) return { text: 'متوسط و نیازمند تکرار', color: 'text-amber-700 bg-amber-100 border-amber-300' };
-    return { text: 'نیازمند تمرین بیشتر', color: 'text-rose-700 bg-rose-100 border-rose-300' };
+    const grade = getDescriptiveGrade(percent);
+    return { text: grade.label, color: grade.colorClass, barClass: grade.barClass };
   };
 
-  const overallAssessment = getAssessmentLabel(totalMastery);
+  const overallAssessment =
+    attemptedChaptersCount === 0
+      ? {
+          text: 'هنوز شروع نشده',
+          color: 'text-slate-700 bg-slate-100 border-slate-300',
+          barClass: 'bg-slate-300',
+        }
+      : getAssessmentLabel(totalMastery);
 
   // Unlocked badges objects
   const unlockedBadgesList = BADGES.filter(b => profile.unlockedBadges?.includes(b.id));
 
   // Share text for SMS/WhatsApp
+  const weakSummary =
+    weakChapters.length > 0
+      ? weakChapters.join('، ')
+      : attemptedChaptersCount === 0
+        ? 'هنوز فصلی تمرین نشده است'
+        : 'تمامی مباحث تمرین‌شده در سطح مطلوب';
+  const unstartedSummary =
+    notStartedChapters.length > 0
+      ? `\n⏳ هنوز شروع نشده: ${notStartedChapters.join('، ')}`
+      : '';
+
   const shareText = `📊 گزارش تحصیلی پیشرفته ریاضی سوم دبستان
 نام دانش‌آموز: ${profile.name}
-🌟 سطح مهارت: سطح ${profile.level} (امتیاز تسلط کل: ${totalMastery}٪)
-⭐ مجموع ستاره‌ها: ${profile.stars}
-📝 مسائل حل شده: ${profile.solvedCount} تمرین
-🔥 استمرار یادگیری: ${profile.streakDays} روز متوالی
+🌟 سطح مهارت: سطح ${profile.level.toLocaleString('fa-IR')} (میانگین تسلط فصول تمرین‌شده: ${totalMastery.toLocaleString('fa-IR')}٪)
+⭐ مجموع ستاره‌ها: ${profile.stars.toLocaleString('fa-IR')}
+📝 مسائل حل شده: ${profile.solvedCount.toLocaleString('fa-IR')} تمرین
+🔥 استمرار یادگیری: ${profile.streakDays.toLocaleString('fa-IR')} روز متوالی
 
 ✅ نقاط قوت: ${strongChapters.length > 0 ? strongChapters.join('، ') : 'در حال ارزیابی'}
-⚠️ نیازمند مرور: ${weakChapters.length > 0 ? weakChapters.join('، ') : 'تمامی مباحث در سطح مطلوب'}
+⚠️ نیازمند مرور: ${weakSummary}${unstartedSummary}
 
 💡 پیام مشاور: فرزند شما با استمرار روزانه می‌تواند به قهرمان ریاضی تبدیل شود. تشویق و همراهی شما بهترین محرک است!
 تهیه شده در سامانه آموزگار هوشمند ریاضی سوم ابتدایی 🦉✨`;
@@ -151,7 +162,7 @@ export const ParentReport: React.FC<ParentReportProps> = ({ profile, soundEnable
         <div className="clay-soft p-4 space-y-1">
           <span className="text-xs text-slate-500 font-bold block">مجموع ستاره‌های افتخار</span>
           <div className="flex items-center gap-1.5 text-amber-500">
-            <span className="text-2xl font-extrabold tabular-nums">{profile.stars}</span>
+            <span className="text-2xl font-extrabold tabular-nums">{profile.stars.toLocaleString('fa-IR')}</span>
             <Star className="w-5 h-5 fill-amber-400" />
           </div>
         </div>
@@ -159,7 +170,7 @@ export const ParentReport: React.FC<ParentReportProps> = ({ profile, soundEnable
         <div className="clay-soft p-4 space-y-1">
           <span className="text-xs text-slate-500 font-bold block">مسائل حل شده</span>
           <div className="flex items-center gap-1.5 text-blue-600">
-            <span className="text-2xl font-black">{profile.solvedCount}</span>
+            <span className="text-2xl font-black tabular-nums">{profile.solvedCount.toLocaleString('fa-IR')}</span>
             <span className="text-xs text-slate-400 font-bold">تمرین</span>
           </div>
         </div>
@@ -167,15 +178,15 @@ export const ParentReport: React.FC<ParentReportProps> = ({ profile, soundEnable
         <div className="clay-soft p-4 space-y-1">
           <span className="text-xs text-slate-500 font-bold block">استمرار یادگیری روزانه</span>
           <div className="flex items-center gap-1.5 text-orange-500">
-            <span className="text-2xl font-extrabold tabular-nums">{profile.streakDays}</span>
+            <span className="text-2xl font-extrabold tabular-nums">{profile.streakDays.toLocaleString('fa-IR')}</span>
             <Flame className="w-5 h-5 fill-orange-400" />
           </div>
         </div>
 
         <div className="clay-soft p-4 space-y-1">
-          <span className="text-xs text-slate-500 font-bold block">شاخص تسلط کل</span>
+          <span className="text-xs text-slate-500 font-bold block">میانگین تسلط فصول فعال</span>
           <div className="flex items-center gap-1.5 text-emerald-600">
-            <span className="text-2xl font-extrabold tabular-nums">{totalMastery}٪</span>
+            <span className="text-2xl font-extrabold tabular-nums">{totalMastery.toLocaleString('fa-IR')}٪</span>
             <TrendingUp className="w-5 h-5" />
           </div>
         </div>
@@ -217,10 +228,21 @@ export const ParentReport: React.FC<ParentReportProps> = ({ profile, soundEnable
             </span>
             {weakChapters.length > 0 ? (
               <p className="text-slate-700 leading-relaxed font-medium">
-                توصیه می‌شود در مباحث <strong className="text-amber-800">{weakChapters.join('، ')}</strong> تمرینات درس‌نامه و دفترچه اشتباهات با آرامش در منزل مرور شود.
+                توصیه می‌شود در مباحث تمرین‌شده‌ی <strong className="text-amber-800">{weakChapters.join('، ')}</strong> تمرینات درس‌نامه و دفترچه اشتباهات با آرامش در منزل مرور شود.
+              </p>
+            ) : attemptedChaptersCount === 0 ? (
+              <p className="text-slate-600 leading-relaxed font-medium">
+                هنوز هیچ فصلی تمرین نشده است؛ پس ضعف درسی ثبت نشده است. با اولین تمرین‌ها گزارش دقیق‌تر می‌شود.
               </p>
             ) : (
-              <p className="text-slate-700">تمامی مباحث فعال در حد تعادل و رضایت‌بخش هستند. تشویق به استمرار روزانه!</p>
+              <p className="text-slate-700 leading-relaxed font-medium">
+                تمامی {attemptedChaptersCount.toLocaleString('fa-IR')} فصل تمرین‌شده در حد تعادل و رضایت‌بخش هستند. آفرین!
+              </p>
+            )}
+            {notStartedChapters.length > 0 && (
+              <p className="text-[11px] text-slate-500 font-medium pt-1">
+                فصول هنوز شروع‌نشده ({notStartedChapters.length.toLocaleString('fa-IR')} فصل): {notStartedChapters.join('، ')}
+              </p>
             )}
           </div>
         </div>
@@ -269,7 +291,7 @@ export const ParentReport: React.FC<ParentReportProps> = ({ profile, soundEnable
       <div className="clay-card p-6 space-y-4">
         <h3 className="text-lg font-extrabold text-[#26354D] flex items-center gap-2">
           <Award className="w-5 h-5 text-amber-500" />
-          نشان‌های افتخار و دستاوردهای کسب‌شده توسط دانش‌آموز ({unlockedBadgesList.length} نشان)
+          نشان‌های افتخار و دستاوردهای کسب‌شده توسط دانش‌آموز ({unlockedBadgesList.length.toLocaleString('fa-IR')} نشان)
         </h3>
         {unlockedBadgesList.length > 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -297,15 +319,23 @@ export const ParentReport: React.FC<ParentReportProps> = ({ profile, soundEnable
 
         <div className="space-y-4">
           {CHAPTERS.map(chapter => {
-            const mastery = profile.chapterMastery[chapter.id as ChapterId] || 0;
-            const status = getAssessmentLabel(mastery);
+            const chapterState = chapterStates[chapter.id as ChapterId];
+            const mastery = chapterState?.mastery ?? 0;
+            const isNotStarted = !chapterState?.attempted;
+            const status = isNotStarted
+              ? {
+                  text: 'هنوز شروع نشده',
+                  color: 'text-slate-600 bg-slate-100 border-slate-200',
+                  barClass: 'bg-slate-200',
+                }
+              : getAssessmentLabel(mastery);
 
             return (
               <div key={chapter.id} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-700">
                   <div className="flex items-center gap-2">
                     <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center text-[11px] font-black">
-                      {chapter.chapterNumber}
+                      {chapter.chapterNumber.toLocaleString('fa-IR')}
                     </span>
                     <span>{chapter.title}</span>
                   </div>
@@ -313,22 +343,67 @@ export const ParentReport: React.FC<ParentReportProps> = ({ profile, soundEnable
                     <span className={`text-[10px] px-2 py-0.5 rounded-full border ${status.color}`}>
                       {status.text}
                     </span>
-                    <span className="font-black text-slate-800 text-xs w-9 text-left">{mastery}٪</span>
+                    <span className="font-black text-slate-800 text-xs w-10 text-left tabular-nums">
+                      {isNotStarted ? '—' : `${mastery.toLocaleString('fa-IR')}٪`}
+                    </span>
                   </div>
                 </div>
 
                 {/* Progress Bar */}
                 <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden">
                   <div
-                    className={`h-full rounded-full transition-all duration-700 ${
-                      mastery >= 70
-                        ? 'bg-emerald-500'
-                        : mastery >= 40
-                        ? 'bg-amber-400'
-                        : 'bg-rose-400'
-                    }`}
-                    style={{ width: `${Math.max(5, mastery)}%` }}
+                    className={`h-full rounded-full transition-all duration-700 ${status.barClass}`}
+                    style={{ width: `${isNotStarted ? 0 : Math.max(4, mastery)}%` }}
                   />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Chapter 5 Granular Skill Breakdown */}
+      <div className="clay-card p-6 space-y-4">
+        <div className="space-y-1">
+          <h3 className="text-lg font-extrabold text-[#26354D] flex items-center gap-2">
+            <Target className="w-5 h-5 text-amber-600" />
+            تحلیل ریزمهارت‌های فصل ۵ (محیط، مساحت، هندسه و اندازه‌گیری)
+          </h3>
+          <p className="text-xs text-slate-500 font-medium">
+            این فصل شامل ۴ مهارت مجزا است؛ تفکیک زیر نشان می‌دهد فرزند شما در کدام بخش قوی‌تر است یا نیاز به تمرین دارد.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          {ch5SubTopics.map((item) => {
+            const grade = item.attempted && item.percent !== null ? getDescriptiveGrade(item.percent) : null;
+            return (
+              <div key={item.id} className="clay-soft p-4 space-y-2 rounded-2xl">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs sm:text-sm font-extrabold text-[#26354D]">{item.label}</span>
+                  <span className="text-xs font-extrabold text-slate-700 tabular-nums">
+                    {item.attempted && item.percent !== null
+                      ? `${item.percent.toLocaleString('fa-IR')}٪`
+                      : 'شروع نشده'}
+                  </span>
+                </div>
+                <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      grade ? grade.barClass : 'bg-slate-200'
+                    }`}
+                    style={{
+                      width: `${item.attempted && item.percent !== null ? Math.max(6, item.percent) : 0}%`,
+                    }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium tabular-nums">
+                  <span>
+                    {item.attempted
+                      ? `${item.correct.toLocaleString('fa-IR')} پاسخ درست از ${item.total.toLocaleString('fa-IR')}`
+                      : 'هنوز تمرینی در این بخش ثبت نشده'}
+                  </span>
+                  {grade && <span className="font-bold text-slate-700">{grade.label}</span>}
                 </div>
               </div>
             );

@@ -5,20 +5,18 @@ import { playSound } from '../utils/sound';
 import { generateFallbackTutorResponse } from '../utils/tutorFallback';
 import { getAllQuestions, saveQuestionLocally, syncQuestionsToCloud } from '../utils/questionManager';
 import { apiUrl } from '../utils/apiConfig';
+import { getAuthHeaders, hasSessionToken } from '../utils/authSession';
+import { isSpeechSynthesisAvailable, speakPersianText, stopPersianSpeech } from '../utils/speech';
 import { 
   Send, 
   User, 
   RefreshCw, 
   Lightbulb, 
-  Star, 
   Copy,
   Check,
-  Trash2,
   ChevronDown,
   ChevronUp,
-  Sparkles,
-  Smile,
-  X,
+  Volume2,
   Crown,
   Zap
 } from 'lucide-react';
@@ -106,40 +104,59 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
   const [selectedCatId, setSelectedCatId] = useState<string>('all');
   const [suggestionOffset, setSuggestionOffset] = useState<number>(0);
 
-  // Quick Quiz states
-  const [showQuizModal, setShowQuizModal] = useState(false);
-  const [quizCategory, setQuizCategory] = useState<string>('all');
-  const [quizQuestions, setQuizQuestions] = useState<string[]>([]);
-  const [currentQuizIndex, setCurrentQuizIndex] = useState(0);
-  const [quizUserAnswer, setQuizUserAnswer] = useState('');
-  const [quizAnswersList, setQuizAnswersList] = useState<{ question: string; answer: string }[]>([]);
-  const [quizStep, setQuizStep] = useState<'selecting' | 'active' | 'results'>('selecting');
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [saveNotification, setSaveNotification] = useState<string | null>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleSaveQuestion = async (text: string) => {
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const handleToggleSpeak = (id: string, rawText: string) => {
+    if (speakingId === id) {
+      stopPersianSpeech();
+      setSpeakingId(null);
+      return;
+    }
+    const cleanForSpeech = rawText.replace(/<svg[\s\S]*?<\/svg>/gi, '').trim();
+    if (!cleanForSpeech) return;
+    setSpeakingId(id);
+    speakPersianText(
+      cleanForSpeech,
+      undefined,
+      () => setSpeakingId(null),
+      () => setSpeakingId(null)
+    );
+  };
+
+  const handleSaveQuestion = async (questionText: string) => {
+    const cleanText = questionText.replace(/<svg[\s\S]*?<\/svg>/gi, '').trim();
+    if (!cleanText || cleanText === 'سوال کاربر') return;
     playSound('click', soundEnabled);
     const qId = 'ai_q_' + Date.now();
     const newItem = {
       id: qId,
-      text: text.slice(0, 150),
+      text: cleanText.slice(0, 150),
       difficulty: 'medium' as const,
       tags: ['هوش مصنوعی', 'گفتگو']
     };
     try {
       await saveQuestionLocally(newItem);
-      const savedProf = localStorage.getItem('math_tutor_3rd_profile_v3');
-      if (savedProf) {
-        const parsed = JSON.parse(savedProf);
-        if (parsed.isLoggedIn && parsed.phoneNumber) {
-          await syncQuestionsToCloud(parsed.phoneNumber);
-        }
+      if (profile.isLoggedIn && profile.phoneNumber && hasSessionToken()) {
+        await syncQuestionsToCloud(profile.phoneNumber);
       }
       setSaveNotification('سوال با موفقیت در بانک سوالات شما ذخیره شد! ✅');
-      setTimeout(() => setSaveNotification(null), 3500);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => setSaveNotification(null), 3500);
     } catch (e) {
       console.error(e);
       setSaveNotification('خطا در ذخیره سوال.');
-      setTimeout(() => setSaveNotification(null), 3000);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => setSaveNotification(null), 3000);
     }
   };
 
@@ -174,7 +191,8 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
     setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopiedId(null), 2000);
   };
 
   const handleClearChat = () => {
@@ -222,7 +240,7 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
       const limitMsg: ChatMessage = {
         id: Date.now().toString(),
         sender: 'tutor',
-        text: `عزیزم! سهمیه ${FREE_DAILY_AI_LIMIT} سوال رایگان امروزت تمام شده است. 🌟 برای حل نامحدود تکالیف و پرسیدن همه سوالات با استاد دانا، می‌تونی اشتراک طلایی تهیه کنی یا بسته ۵۰ سوالی بگیری! 🦉💎`,
+        text: `عزیزم! سهمیه ${FREE_DAILY_AI_LIMIT.toLocaleString('fa-IR')} سوال رایگان امروزت تمام شده است. 🌟 برای پرسیدن تا ۱۰۰ سوال در روز و بازگشایی همه فصل‌ها با استاد دانا، می‌تونی اشتراک طلایی تهیه کنی یا بسته ۵۰ سوالی بگیری! 🦉💎`,
         timestamp: new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })
       };
       setMessages(prev => [...prev, limitMsg]);
@@ -232,10 +250,6 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
 
     playSound('click', soundEnabled);
     setInput('');
-
-    // ثبت کسر سهمیه
-    const updatedProf = consumeAiQuota(profile);
-    onUpdateProfile(updatedProf);
 
     const userMsg: ChatMessage = {
       id: Date.now().toString(),
@@ -257,15 +271,17 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
       }));
 
       let replyText = '';
+      let shouldConsumeQuota = false;
+      let serverSubscription: StudentProfile['subscription'] | undefined;
+      let isMeaningfulMathReply = false;
 
       try {
         const res = await fetch(apiUrl('/api/tutor/chat'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ 
             prompt: query, 
             history: historyForApi,
-            userId: profile.phoneNumber || 'guest_student',
             chapterMastery: profile.chapterMastery,
           }),
         });
@@ -279,7 +295,7 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
               sender: 'tutor',
               text:
                 data.error ||
-                'عزیزم! سهمیه سوالات رایگان امروز روی سرور تمام شده است. 🌟 برای ادامه پرسش و پاسخ نامحدود با استاد دانا، می‌تونی اشتراک طلایی تهیه کنی یا بسته سوال اضافه بگیری! 🦉💎',
+                'عزیزم! سهمیه سوالات رایگان امروز روی سرور تمام شده است. 🌟 برای ادامه پرسش و پاسخ روزانه (تا ۱۰۰ سوال در روز) با استاد دانا، می‌تونی اشتراک طلایی تهیه کنی یا بسته سوال اضافه بگیری! 🦉💎',
               timestamp: new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })
             };
             setMessages(prev => [...prev, limitMsg]);
@@ -296,14 +312,34 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
           const data = await res.json();
           if (data && data.text) {
             replyText = data.text;
+            const isFreeSafePath = Boolean(data.isVerified);
+            const isServerFallback = Boolean(data.isFallback || data.isQuotaFallback);
+            if (data.subscription && typeof data.subscription === 'object') {
+              serverSubscription = data.subscription;
+              shouldConsumeQuota = false;
+            } else {
+              shouldConsumeQuota = !isFreeSafePath && !isServerFallback;
+            }
+            const looksLikeMath = /[0-9۰-۹+\-×÷=]|ضرب|تقسیم|کسر|محیط|مساحت|ساعت|الگو|تومان|ریال|چوب|تقریب|جمع|تفریق/.test(query);
+            isMeaningfulMathReply = !isServerFallback && looksLikeMath && query.length >= 3;
           }
         }
       } catch (e) {
-        // Fallback handled below
+        // Fallback handled below — do NOT consume quota on network failure
       }
 
       if (!replyText) {
         replyText = generateFallbackTutorResponse(query);
+      }
+
+      if (serverSubscription) {
+        onUpdateProfile({
+          ...profile,
+          subscription: serverSubscription,
+        });
+      } else if (shouldConsumeQuota) {
+        const updatedProf = consumeAiQuota(profile);
+        onUpdateProfile(updatedProf);
       }
 
       const tutorMsg: ChatMessage = {
@@ -315,8 +351,9 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
 
       setMessages(prev => [...prev, tutorMsg]);
       playSound('star', soundEnabled);
-      onAddStars(1);
-      onIncrementSolved();
+      if (isMeaningfulMathReply) {
+        onAddStars(1);
+      }
 
     } catch (err: any) {
       const fallbackMsg: ChatMessage = {
@@ -328,37 +365,6 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
       setMessages(prev => [...prev, fallbackMsg]);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleStartQuiz = (catId: string) => {
-    playSound('click', soundEnabled);
-    const cat = dynamicCategories.find(c => c.id === catId) || dynamicCategories[0];
-    if (!cat || !cat.questions || cat.questions.length === 0) return;
-    const shuffled = [...cat.questions].sort(() => 0.5 - Math.random());
-    const selected = shuffled.slice(0, 5);
-    setQuizCategory(catId);
-    setQuizQuestions(selected);
-    setCurrentQuizIndex(0);
-    setQuizUserAnswer('');
-    setQuizAnswersList([]);
-    setQuizStep('active');
-  };
-
-  const handleNextQuizQuestion = () => {
-    if (!quizUserAnswer.trim()) return;
-    playSound('click', soundEnabled);
-    const updatedList = [...quizAnswersList, { question: quizQuestions[currentQuizIndex], answer: quizUserAnswer.trim() }];
-    setQuizAnswersList(updatedList);
-    setQuizUserAnswer('');
-
-    if (currentQuizIndex + 1 < quizQuestions.length) {
-      setCurrentQuizIndex(prev => prev + 1);
-    } else {
-      setQuizStep('results');
-      playSound('star', soundEnabled);
-      onAddStars(5);
-      onIncrementSolved();
     }
   };
 
@@ -374,7 +380,7 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
           USE_PROFILES: { svg: true, svgFilters: true } 
         });
         return (
-          <div key={index} className="my-3 flex justify-center bg-white/90 p-3 rounded-2xl border-2 border-purple-200 shadow-xs overflow-x-auto">
+          <div key={index} className="my-3 flex justify-center bg-white/95 p-3 rounded-2xl border border-amber-200/80 shadow-xs overflow-x-auto">
             <div dangerouslySetInnerHTML={{ __html: cleanSvg }} />
           </div>
         );
@@ -396,7 +402,7 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
   }, [externalPrompt]);
 
   return (
-    <div className="clay-card flex flex-col h-[460px] sm:h-[600px] min-h-0 max-w-4xl w-full mx-auto overflow-hidden dir-rtl">
+    <div className="clay-card flex flex-col h-[min(64dvh,560px)] min-h-[420px] sm:h-[600px] max-w-4xl w-full mx-auto overflow-hidden dir-rtl">
       {/* Warm Soft Chat Toolbar */}
       <div className="px-3.5 sm:px-5 py-3 border-b border-amber-100/80 bg-[#FFFDF7] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -435,7 +441,11 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
               className="clay-soft flex items-center gap-1 px-3 py-1.5 hover:bg-amber-50 text-amber-900 text-xs font-bold transition-all cursor-pointer whitespace-nowrap tabular-nums min-h-[36px]"
             >
               <Zap className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-              <span>{aiQuota.remainingDaily} از {FREE_DAILY_AI_LIMIT} رایگان</span>
+              <span>
+                {aiQuota.extraQuestions > 0
+                  ? `${aiQuota.remainingDaily} رایگان + ${aiQuota.extraQuestions} بسته`
+                  : `${aiQuota.remainingDaily} از ${FREE_DAILY_AI_LIMIT} رایگان`}
+              </span>
             </button>
           )}
 
@@ -581,6 +591,21 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
                       <span className="font-medium text-amber-900/45 tabular-nums">{msg.timestamp}</span>
 
                       <div className="flex items-center gap-1.5 flex-wrap">
+                        {isSpeechSynthesisAvailable() && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleSpeak(msg.id, msg.text)}
+                            className={`p-1.5 rounded-xl transition-colors cursor-pointer ${
+                              speakingId === msg.id
+                                ? 'bg-amber-500 text-white'
+                                : 'hover:bg-amber-50 text-slate-500 hover:text-[#26354D]'
+                            }`}
+                            title={speakingId === msg.id ? 'توقف خواندن صوتی' : 'خواندن صوتی پاسخ'}
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
                         <ReportButton
                           sessionId="ostad_dana_session"
                           messageId={msg.id}
@@ -589,14 +614,16 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
                           userId={profile.phoneNumber || 'guest_student'}
                         />
 
-                        <button
-                          type="button"
-                          onClick={() => handleSaveQuestion(msg.text)}
-                          className="px-2.5 py-1 rounded-xl font-bold bg-emerald-50/70 hover:bg-emerald-100/80 text-emerald-700 border border-emerald-200/70 transition-colors cursor-pointer flex items-center gap-1 text-[11px] whitespace-nowrap"
-                          title="ذخیره این سوال در بانک سوالات من"
-                        >
-                          <span>ذخیره سوال</span>
-                        </button>
+                        {prevUserMsg && (
+                          <button
+                            type="button"
+                            onClick={() => handleSaveQuestion(promptQuestion)}
+                            className="px-2.5 py-1 rounded-xl font-bold bg-emerald-50/70 hover:bg-emerald-100/80 text-emerald-700 border border-emerald-200/70 transition-colors cursor-pointer flex items-center gap-1 text-[11px] whitespace-nowrap"
+                            title="ذخیره سوال من در بانک سوالات"
+                          >
+                            <span>ذخیره سوال</span>
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -668,122 +695,6 @@ export const AITutorChat: React.FC<AITutorChatProps> = ({
           </button>
         </form>
       </div>
-
-      {/* Quick Quiz Modal */}
-      {showQuizModal && (
-        <div className="fixed inset-0 z-50 bg-[#26354D]/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="clay-card w-full max-w-lg p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200 dir-rtl">
-            <div className="flex items-center justify-between border-b border-amber-100 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="text-2xl">⚡</span>
-                <h3 className="font-extrabold text-lg text-[#26354D]">آزمون سریع ریاضی سوم</h3>
-              </div>
-              <button
-                onClick={() => setShowQuizModal(false)}
-                className="p-1.5 rounded-full clay-soft hover:bg-rose-50 text-slate-600 hover:text-rose-700 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {quizStep === 'selecting' && (
-              <div className="space-y-4">
-                <p className="text-sm font-medium text-slate-600">
-                  لطفاً مبحث مورد نظر خود را برای آزمون ۵ سوالی انتخاب کنید:
-                </p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {dynamicCategories.map(cat => (
-                    <button
-                      key={cat.id}
-                      onClick={() => handleStartQuiz(cat.id)}
-                      className="clay-soft p-3 hover:bg-amber-50 text-[#26354D] transition-all font-bold text-xs flex items-center gap-2 cursor-pointer group"
-                    >
-                      <span className="text-lg">{cat.icon}</span>
-                      <span className="truncate">{cat.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {quizStep === 'active' && quizQuestions.length > 0 && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between text-xs font-bold text-amber-900 bg-amber-100/70 px-3 py-1.5 rounded-xl">
-                  <span>سوال {currentQuizIndex + 1} از {quizQuestions.length}</span>
-                  <span>🏆 آزمون هوشمند</span>
-                </div>
-
-                <div className="clay-inset rounded-2xl p-4 text-sm font-extrabold text-[#26354D]">
-                  {quizQuestions[currentQuizIndex]}
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-[#26354D]">پاسخ خود را بنویسید:</label>
-                  <input
-                    type="text"
-                    value={quizUserAnswer}
-                    onChange={(e) => setQuizUserAnswer(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleNextQuizQuestion();
-                    }}
-                    placeholder="جواب خود را اینجا بنویسید..."
-                    className="clay-inset w-full rounded-xl px-4 py-3 text-sm font-medium text-[#26354D] focus:outline-none focus:ring-2 focus:ring-amber-300 transition-all"
-                    autoFocus
-                  />
-                </div>
-
-                <div className="flex justify-end pt-2">
-                  <button
-                    onClick={handleNextQuizQuestion}
-                    disabled={!quizUserAnswer.trim()}
-                    className="clay-btn-primary disabled:opacity-45 disabled:shadow-none font-bold px-6 py-2.5 rounded-xl transition-all cursor-pointer"
-                  >
-                    {currentQuizIndex + 1 === quizQuestions.length ? 'پایان و مشاهده نتیجه 🎉' : 'سوال بعدی ⬅️'}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {quizStep === 'results' && (
-              <div className="space-y-5 text-center py-4">
-                <div className="w-16 h-16 clay-btn-warm rounded-2xl flex items-center justify-center text-3xl mx-auto">
-                  🏆
-                </div>
-                <div>
-                  <h4 className="text-xl font-extrabold text-[#26354D]">آزمون به پایان رسید!</h4>
-                  <p className="text-sm font-medium text-slate-600 mt-1">
-                    آفرین قهرمان! شما به ۵ سوال از مبحث مورد نظر پاسخ دادید و ۵ ستاره پاداش گرفتید! ⭐
-                  </p>
-                </div>
-
-                <div className="clay-inset rounded-2xl p-3 max-h-48 overflow-y-auto space-y-2 text-right">
-                  {quizAnswersList.map((item, idx) => (
-                    <div key={idx} className="text-xs border-b border-amber-100 pb-2">
-                      <p className="font-bold text-[#26354D]">{idx + 1}. {item.question}</p>
-                      <p className="text-emerald-700 font-medium mt-0.5">پاسخ شما: {item.answer}</p>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex gap-2 justify-center pt-2">
-                  <button
-                    onClick={() => setQuizStep('selecting')}
-                    className="clay-soft hover:bg-white text-[#26354D] font-bold px-4 py-2.5 rounded-xl transition-all cursor-pointer text-xs"
-                  >
-                    انتخاب مبحث دیگر 🔄
-                  </button>
-                  <button
-                    onClick={() => setShowQuizModal(false)}
-                    className="clay-btn-primary font-bold px-6 py-2.5 rounded-xl cursor-pointer text-xs"
-                  >
-                    بازگشت به گفتگو 🌟
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 };

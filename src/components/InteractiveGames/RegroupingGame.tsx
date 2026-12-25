@@ -8,20 +8,30 @@ interface RegroupingGameProps {
   soundEnabled: boolean;
   onAddStars: (count: number) => void;
   onIncrementSolved: () => void;
+  onWrongAnswer?: () => void;
 }
 
-type Mode = 'addition' | 'subtraction' | 'word_problems';
+type Mode = 'addition' | 'subtraction' | 'process_method' | 'word_problems';
 
 export const RegroupingGame: React.FC<RegroupingGameProps> = ({
   soundEnabled,
   onAddStars,
   onIncrementSolved,
+  onWrongAnswer,
 }) => {
   const [mode, setMode] = useState<Mode>('addition');
   const [score, setScore] = useState<number>(0);
   const [streak, setStreak] = useState<number>(0);
   const [selectedAns, setSelectedAns] = useState<number | string | null>(null);
   const [feedback, setFeedback] = useState<'correct' | 'wrong' | null>(null);
+  const [revealedStep, setRevealedStep] = useState<number>(0);
+  const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   // Questions data
   const additionQuestions = [
@@ -108,27 +118,83 @@ export const RegroupingGame: React.FC<RegroupingGameProps> = ({
     }
   ];
 
-  const problemQuestions = [
+  const processQuestions = [
     {
-      text: 'رضا ۳۵۰۰ تومان پول داشت. علی به او ۲۴۵۰ تومان دیگر داد. سپس رضا یک کتاب به قیمت ۴۲۰۰ تومان خرید. چقدر پول برای رضا باقی مانده است؟',
-      correct: 1750,
-      options: [1750, 1850, 1650, 2750],
-      explanation: 'ابتدا جمع: ۳۵۰۰ + ۲۴۵۰ = ۵۹۵۰ تومان. سپس تفریق: ۵۹۵۰ - ۴۲۰۰ = ۱۷۵۰ تومان.'
+      expression: '۵۳۴ + ۲۴۸',
+      steps: 'ابتدا صدتایی: ۵۰۰ + ۲۰۰ = ۷۰۰ | سپس ده‌تایی: ۳۰ + ۴۰ = ۷۰ | سپس یکی: ۴ + ۸ = ۱۲',
+      correct: 782,
+      options: [782, 792, 794, 802],
+      explanation: 'در روش فرآیندی از چپ به راست جمع می‌کنیم: ۷۰۰ + ۷۰ = ۷۷۰ و ۷۷۰ + ۱۲ = ۷۸۲.'
     },
     {
-      text: 'در یک کتابخانه ۴۲۸۰ جلد کتاب داستان و ۳۱۵۰ جلد کتاب علمی وجود دارد. مجموع کتاب‌های کتابخانه چقدر است؟',
+      expression: '۴٬۳۲۰ + ۲٬۱۵۰',
+      steps: 'هزارتایی: ۴٬۰۰۰ + ۲٬۰۰۰ = ۶٬۰۰۰ | صدتایی: ۳۰۰ + ۱۰۰ = ۴۰۰ | ده‌تایی: ۲۰ + ۵۰ = ۷۰',
+      correct: 6470,
+      options: [6370, 6460, 6470, 6570],
+      explanation: 'با جمع مرتبه‌ها از چپ به راست: ۶٬۰۰۰ + ۴۰۰ + ۷۰ = ۶٬۴۷۰.'
+    },
+    {
+      expression: '۶۸۵ - ۲۴۰',
+      steps: 'ابتدا صدتایی‌ها را کم کن: ۶۸۵ - ۲۰۰ = ۴۸۵ | سپس ده‌تایی‌ها را کم کن: ۴۸۵ - ۴۰',
+      correct: 445,
+      options: [435, 445, 455, 485],
+      explanation: 'در تفریق فرآیندی از چپ به راست کم می‌کنیم: ۶۸۵ - ۲۰۰ = ۴۸۵ و ۴۸۵ - ۴۰ = ۴۴۵.'
+    },
+    {
+      expression: '۸٬۵۴۰ - ۳٬۲۰۵',
+      steps: '۸٬۵۴۰ - ۳٬۰۰۰ = ۵٬۵۴۰ | ۵٬۵۴۰ - ۲۰۰ = ۵٬۳۴۰ | ۵٬۳۴۰ - ۵',
+      correct: 5335,
+      options: [5335, 5345, 5235, 5435],
+      explanation: 'از چپ به راست: ۵٬۵۴۰ → ۵٬۳۴۰ → ۵٬۳۳۵.'
+    }
+  ];
+
+  const problemQuestions = [
+    {
+      text: 'رضا ۳٬۵۰۰ سکه امتیاز داشت. علی ۲٬۴۵۰ سکه دیگر به او داد و رضا یک جایزه به ارزش ۴٬۲۰۰ سکه گرفت. چند سکه برای رضا باقی ماند؟',
+      unit: 'سکه',
+      correct: 1750,
+      options: [1750, 1850, 1650, 2750],
+      explanation: 'ابتدا جمع: ۳٬۵۰۰ + ۲٬۴۵۰ = ۵٬۹۵۰. سپس تفریق: ۵٬۹۵۰ - ۴٬۲۰۰ = ۱٬۷۵۰ سکه.'
+    },
+    {
+      text: 'در یک کتابخانه ۴٬۲۸۰ جلد کتاب داستان و ۳٬۱۵۰ جلد کتاب علمی وجود دارد. مجموع کتاب‌های کتابخانه چقدر است؟',
+      unit: 'جلد کتاب',
       correct: 7430,
       options: [7430, 7330, 7530, 7420],
-      explanation: 'جمع دو عدد: ۴۲۸۰ + ۳۱۵۰ = ۷۴۳۰ جلد کتاب.'
+      explanation: 'جمع دو عدد: ۴٬۲۸۰ + ۳٬۱۵۰ = ۷٬۴۳۰ جلد کتاب.'
+    },
+    {
+      text: 'در کیف پول مادر ۸۵٬۰۰۰ تومان بود. او برای خرید دفتر ۳۲٬۰۰۰ تومان و برای مدادرنگی ۲۵٬۰۰۰ تومان پرداخت کرد. چقدر باقی ماند؟',
+      unit: 'تومان',
+      correct: 28000,
+      options: [26000, 28000, 30000, 32000],
+      explanation: 'کل خرید: ۳۲٬۰۰۰ + ۲۵٬۰۰۰ = ۵۷٬۰۰۰ تومان. باقی‌مانده: ۸۵٬۰۰۰ - ۵۷٬۰۰۰ = ۲۸٬۰۰۰ تومان.'
+    },
+    {
+      text: 'نانوایی در صبح ۱٬۶۴۰ عدد نان و در عصر ۱٬۳۸۵ عدد نان پخت. در کل چند نان پخته شده است؟',
+      unit: 'عدد نان',
+      correct: 3025,
+      options: [2925, 3015, 3025, 3125],
+      explanation: '۱٬۶۴۰ + ۱٬۳۸۵ = ۳٬۰۲۵ عدد نان.'
+    },
+    {
+      text: 'مخزن آب مدرسه ۵٬۰۰۰ لیتر آب داشت. پس از آبیاری باغچه ۲٬۳۶۰ لیتر آن مصرف شد. چند لیتر آب در مخزن مانده است؟',
+      unit: 'لیتر',
+      correct: 2640,
+      options: [2640, 2740, 2540, 3640],
+      explanation: '۵٬۰۰۰ - ۲٬۳۶۰ = ۲٬۶۴۰ لیتر آب باقی می‌ماند.'
     }
   ];
 
   const [addIdx, setAddIdx] = useState(0);
   const [subIdx, setSubIdx] = useState(0);
+  const [procIdx, setProcIdx] = useState(0);
   const [probIdx, setProbIdx] = useState(0);
 
   const currentAdd = additionQuestions[addIdx];
   const currentSub = subtractionQuestions[subIdx];
+  const currentProc = processQuestions[procIdx];
   const currentProb = problemQuestions[probIdx];
 
   const handleAnswer = (ans: number) => {
@@ -138,6 +204,7 @@ export const RegroupingGame: React.FC<RegroupingGameProps> = ({
     let isCorrect = false;
     if (mode === 'addition') isCorrect = ans === currentAdd.correct;
     else if (mode === 'subtraction') isCorrect = ans === currentSub.correct;
+    else if (mode === 'process_method') isCorrect = ans === currentProc.correct;
     else isCorrect = ans === currentProb.correct;
 
     if (isCorrect) {
@@ -152,17 +219,21 @@ export const RegroupingGame: React.FC<RegroupingGameProps> = ({
         confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
       }
 
-      setTimeout(() => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
         setFeedback(null);
         setSelectedAns(null);
+        setRevealedStep(0);
         if (mode === 'addition') setAddIdx(prev => (prev + 1) % additionQuestions.length);
         else if (mode === 'subtraction') setSubIdx(prev => (prev + 1) % subtractionQuestions.length);
+        else if (mode === 'process_method') setProcIdx(prev => (prev + 1) % processQuestions.length);
         else setProbIdx(prev => (prev + 1) % problemQuestions.length);
       }, 1600);
     } else {
       setFeedback('wrong');
       playSound('wrong', soundEnabled);
       setStreak(0);
+      onWrongAnswer?.();
       if (mode === 'addition') {
         addMistakeInstant(
           'regrouping',
@@ -179,41 +250,59 @@ export const RegroupingGame: React.FC<RegroupingGameProps> = ({
           currentSub.correct.toLocaleString('fa-IR'),
           `${currentSub.hint} (پاسخ درست: ${currentSub.correct.toLocaleString('fa-IR')})`
         );
+      } else if (mode === 'process_method') {
+        addMistakeInstant(
+          'regrouping',
+          `روش فرآیندی: حاصل ${currentProc.expression} چند است؟`,
+          ans.toLocaleString('fa-IR'),
+          currentProc.correct.toLocaleString('fa-IR'),
+          currentProc.explanation
+        );
       } else {
         addMistakeInstant(
           'regrouping',
-          `مسئله مالی: ${currentProb.text}`,
-          `${ans.toLocaleString('fa-IR')} تومان`,
-          `${currentProb.correct.toLocaleString('fa-IR')} تومان`,
+          `مسئله کلامی: ${currentProb.text}`,
+          `${ans.toLocaleString('fa-IR')} ${currentProb.unit}`,
+          `${currentProb.correct.toLocaleString('fa-IR')} ${currentProb.unit}`,
           currentProb.explanation
         );
       }
-      setTimeout(() => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
         setFeedback(null);
         setSelectedAns(null);
       }, 1400);
     }
   };
 
+  const switchMode = (nextMode: Mode) => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    playSound('click', soundEnabled);
+    setMode(nextMode);
+    setFeedback(null);
+    setSelectedAns(null);
+    setRevealedStep(0);
+  };
+
   return (
-    <div className="bg-white border-2 border-slate-200 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-md max-w-3xl mx-auto space-y-4 sm:space-y-6 dir-rtl">
+    <div className="clay-card p-4 sm:p-6 max-w-3xl mx-auto space-y-4 sm:space-y-6 dir-rtl">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-100 pb-3 sm:pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-100/80 pb-3 sm:pb-4">
         <div>
-          <h3 className="font-black text-slate-800 text-base sm:text-xl flex items-center gap-2">
-            <span>جمع و تفریق تکنیکی ۴ رقمی (فصل ۶) ➕➖</span>
+          <h3 className="font-extrabold text-[#26354D] text-base sm:text-xl flex items-center gap-2">
+            <span>جمع و تفریق تکنیکی ۴ رقمی (فصل ۶)</span>
           </h3>
-          <p className="text-[11px] sm:text-xs text-slate-500">انتقال ده تایی و صدتایی در جدول ارزش مکانی و مسائل مالی</p>
+          <p className="text-[11px] sm:text-xs text-slate-500">روش فرآیندی (چپ به راست)، تکنیکی ۴ رقمی و مسائل کاربردی</p>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 bg-amber-100 text-amber-900 border border-amber-300 font-bold px-2.5 py-1 rounded-xl text-xs sm:text-sm">
+          <div className="flex items-center gap-1 bg-amber-100/80 text-amber-900 border border-amber-200 font-bold px-2.5 py-1 rounded-xl text-xs sm:text-sm tabular-nums">
             <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600" />
-            <span>امتیاز: {score}</span>
+            <span>امتیاز: {score.toLocaleString('fa-IR')}</span>
           </div>
-          <div className="flex items-center gap-1 bg-orange-100 text-orange-900 border border-orange-300 font-bold px-2.5 py-1 rounded-xl text-xs sm:text-sm">
+          <div className="flex items-center gap-1 bg-orange-100/80 text-orange-900 border border-orange-200 font-bold px-2.5 py-1 rounded-xl text-xs sm:text-sm tabular-nums">
             <Flame className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-orange-600 fill-orange-500" />
-            <span>پیاپی: {streak}</span>
+            <span>پیاپی: {streak.toLocaleString('fa-IR')}</span>
           </div>
         </div>
       </div>
@@ -221,64 +310,52 @@ export const RegroupingGame: React.FC<RegroupingGameProps> = ({
       {/* Tabs */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
         <button
-          onClick={() => {
-            playSound('click', soundEnabled);
-            setMode('addition');
-            setFeedback(null);
-            setSelectedAns(null);
-          }}
+          onClick={() => switchMode('addition')}
           className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer min-h-[38px] ${
-            mode === 'addition'
-              ? 'bg-blue-600 text-white border-2 border-blue-700 shadow-xs'
-              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            mode === 'addition' ? 'clay-btn-primary' : 'clay-soft text-slate-600 hover:bg-white'
           }`}
         >
-          ۱. جمع با انتقال (تکنیکی) ➕
+          ۱. جمع با انتقال (تکنیکی)
         </button>
 
         <button
-          onClick={() => {
-            playSound('click', soundEnabled);
-            setMode('subtraction');
-            setFeedback(null);
-            setSelectedAns(null);
-          }}
+          onClick={() => switchMode('subtraction')}
           className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer min-h-[38px] ${
-            mode === 'subtraction'
-              ? 'bg-rose-600 text-white border-2 border-rose-700 shadow-xs'
-              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            mode === 'subtraction' ? 'bg-rose-600 text-white shadow-xs' : 'clay-soft text-slate-600 hover:bg-white'
           }`}
         >
-          ۲. تفریق با قرض گرفتن ➖
+          ۲. تفریق با قرض گرفتن
         </button>
 
         <button
-          onClick={() => {
-            playSound('click', soundEnabled);
-            setMode('word_problems');
-            setFeedback(null);
-            setSelectedAns(null);
-          }}
+          onClick={() => switchMode('process_method')}
           className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer min-h-[38px] ${
-            mode === 'word_problems'
-              ? 'bg-emerald-600 text-white border-2 border-emerald-700 shadow-xs'
-              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            mode === 'process_method' ? 'clay-btn-warm font-extrabold' : 'clay-soft text-slate-600 hover:bg-white'
           }`}
         >
-          ۳. مسائل کاربردی و مالی 💰
+          ۳. روش فرآیندی (چپ به راست)
+        </button>
+
+        <button
+          onClick={() => switchMode('word_problems')}
+          className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer min-h-[38px] ${
+            mode === 'word_problems' ? 'bg-emerald-600 text-white shadow-xs' : 'clay-soft text-slate-600 hover:bg-white'
+          }`}
+        >
+          ۴. مسائل کاربردی و مالی
         </button>
       </div>
 
       {/* MODE 1: Addition */}
       {mode === 'addition' && (
         <div className="space-y-4">
-          <div className="bg-gradient-to-tr from-blue-600 via-indigo-600 to-sky-500 rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-white text-center shadow-md space-y-4">
-            <span className="text-xs sm:text-sm font-bold bg-white/20 px-3 py-1 rounded-full border border-white/30">
+          <div className="bg-gradient-to-br from-[#2B3D5B] to-[#203048] rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-[#FFFBF2] text-center shadow-md space-y-4">
+            <span className="text-xs sm:text-sm font-bold bg-white/15 px-3 py-1 rounded-full border border-white/25">
               حاصل جمع دو عدد ۴ رقمی زیر کدام است؟
             </span>
 
             {/* Vertical Math Display */}
-            <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 max-w-xs mx-auto border border-white/30 space-y-1 text-2xl sm:text-4xl font-black font-mono tracking-widest text-amber-200 dir-ltr">
+            <div className="bg-white/10 backdrop-blur-xs rounded-2xl p-4 max-w-xs mx-auto border border-white/25 space-y-1 text-2xl sm:text-4xl font-extrabold font-mono tracking-widest text-amber-300 tabular-nums" dir="ltr">
               <div>{currentAdd.num1.toLocaleString('fa-IR')}</div>
               <div className="flex justify-between items-center border-b-2 border-white/40 pb-1">
                 <span>+</span>
@@ -287,18 +364,41 @@ export const RegroupingGame: React.FC<RegroupingGameProps> = ({
               <div className="text-white pt-1">؟</div>
             </div>
 
-            <p className="text-xs text-blue-100 font-medium">{currentAdd.hint}</p>
+            <div className="flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  playSound('click', soundEnabled);
+                  setRevealedStep((prev) => (prev >= 4 ? 0 : prev + 1));
+                }}
+                className="bg-amber-400/90 hover:bg-amber-300 text-[#26354D] px-3.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition-colors"
+              >
+                {revealedStep === 0
+                  ? 'کمک‌یار پله‌پله (از یکی شروع کن)'
+                  : revealedStep < 4
+                  ? `نمایش مرتبه بعدی (${revealedStep.toLocaleString('fa-IR')} از ۴)`
+                  : 'بستن کمک‌یار مرتبه‌ها'}
+              </button>
+              {revealedStep > 0 && (
+                <div className="bg-black/25 rounded-2xl p-3 text-right text-[11px] sm:text-xs text-amber-50 space-y-1 w-full max-w-md border border-white/15">
+                  {revealedStep >= 1 && <div>• یکی‌ها: {currentAdd.breakdown.ones}</div>}
+                  {revealedStep >= 2 && <div>• ده‌تایی‌ها: {currentAdd.breakdown.tens}</div>}
+                  {revealedStep >= 3 && <div>• صدتایی‌ها: {currentAdd.breakdown.hundreds}</div>}
+                  {revealedStep >= 4 && <div>• هزارتایی‌ها: {currentAdd.breakdown.thousands}</div>}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Options */}
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             {currentAdd.options.map((opt, idx) => {
               const isSelected = selectedAns === opt;
-              let btnClass = 'bg-slate-50 hover:bg-blue-100 text-slate-800 border-2 border-slate-200';
+              let btnClass = 'clay-soft hover:bg-white text-[#26354D]';
               if (isSelected && feedback === 'correct') {
-                btnClass = 'bg-emerald-500 text-white border-2 border-emerald-600 animate-bounce';
+                btnClass = 'bg-emerald-600 text-white border border-emerald-700';
               } else if (isSelected && feedback === 'wrong') {
-                btnClass = 'bg-rose-500 text-white border-2 border-rose-600 animate-shake';
+                btnClass = 'bg-rose-600 text-white border border-rose-700 animate-shake';
               }
 
               return (
@@ -306,7 +406,7 @@ export const RegroupingGame: React.FC<RegroupingGameProps> = ({
                   key={idx}
                   onClick={() => handleAnswer(opt)}
                   disabled={feedback !== null}
-                  className={`py-3 sm:py-4 px-4 rounded-2xl font-black text-lg sm:text-2xl transition-all cursor-pointer shadow-xs min-h-[50px] ${btnClass}`}
+                  className={`py-3 sm:py-4 px-4 rounded-2xl font-extrabold text-lg sm:text-2xl transition-all cursor-pointer min-h-[50px] tabular-nums ${btnClass}`}
                 >
                   {opt.toLocaleString('fa-IR')}
                 </button>
@@ -315,8 +415,8 @@ export const RegroupingGame: React.FC<RegroupingGameProps> = ({
           </div>
 
           {feedback === 'correct' && (
-            <div className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3 text-right text-xs sm:text-sm font-bold text-emerald-800 space-y-1">
-              <div className="flex items-center gap-1.5 font-black text-emerald-900">
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-right text-xs sm:text-sm font-bold text-emerald-800 space-y-1">
+              <div className="flex items-center gap-1.5 font-extrabold text-emerald-900">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 <span>آفرین! پاسخ صحیح است: {currentAdd.correct.toLocaleString('fa-IR')}</span>
               </div>
@@ -334,33 +434,56 @@ export const RegroupingGame: React.FC<RegroupingGameProps> = ({
       {/* MODE 2: Subtraction */}
       {mode === 'subtraction' && (
         <div className="space-y-4">
-          <div className="bg-gradient-to-tr from-rose-600 via-pink-600 to-purple-500 rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-white text-center shadow-md space-y-4">
-            <span className="text-xs sm:text-sm font-bold bg-white/20 px-3 py-1 rounded-full border border-white/30">
+          <div className="bg-gradient-to-br from-[#881337] to-[#9F1239] rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-[#FFFBF2] text-center shadow-md space-y-4">
+            <span className="text-xs sm:text-sm font-bold bg-white/15 px-3 py-1 rounded-full border border-white/25">
               حاصل تفریق تکنیکی با قرض گرفتن کدام است؟
             </span>
 
             {/* Vertical Math Display */}
-            <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 max-w-xs mx-auto border border-white/30 space-y-1 text-2xl sm:text-4xl font-black font-mono tracking-widest text-amber-200 dir-ltr">
+            <div className="bg-white/10 backdrop-blur-xs rounded-2xl p-4 max-w-xs mx-auto border border-white/25 space-y-1 text-2xl sm:text-4xl font-extrabold font-mono tracking-widest text-amber-200 tabular-nums" dir="ltr">
               <div>{currentSub.num1.toLocaleString('fa-IR')}</div>
               <div className="flex justify-between items-center border-b-2 border-white/40 pb-1">
-                <span>-</span>
+                <span>−</span>
                 <span>{currentSub.num2.toLocaleString('fa-IR')}</span>
               </div>
               <div className="text-white pt-1">؟</div>
             </div>
 
-            <p className="text-xs text-rose-100 font-medium">{currentSub.hint}</p>
+            <div className="flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  playSound('click', soundEnabled);
+                  setRevealedStep((prev) => (prev >= 4 ? 0 : prev + 1));
+                }}
+                className="bg-amber-300 hover:bg-amber-200 text-[#26354D] px-3.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition-colors"
+              >
+                {revealedStep === 0
+                  ? 'کمک‌یار قرض گرفتن (از یکی شروع کن)'
+                  : revealedStep < 4
+                  ? `نمایش مرتبه بعدی (${revealedStep.toLocaleString('fa-IR')} از ۴)`
+                  : 'بستن کمک‌یار مرتبه‌ها'}
+              </button>
+              {revealedStep > 0 && (
+                <div className="bg-black/25 rounded-2xl p-3 text-right text-[11px] sm:text-xs text-rose-50 space-y-1 w-full max-w-md border border-white/15">
+                  {revealedStep >= 1 && <div>• یکی‌ها: {currentSub.breakdown.ones}</div>}
+                  {revealedStep >= 2 && <div>• ده‌تایی‌ها: {currentSub.breakdown.tens}</div>}
+                  {revealedStep >= 3 && <div>• صدتایی‌ها: {currentSub.breakdown.hundreds}</div>}
+                  {revealedStep >= 4 && <div>• هزارتایی‌ها: {currentSub.breakdown.thousands}</div>}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Options */}
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             {currentSub.options.map((opt, idx) => {
               const isSelected = selectedAns === opt;
-              let btnClass = 'bg-slate-50 hover:bg-rose-100 text-slate-800 border-2 border-slate-200';
+              let btnClass = 'clay-soft hover:bg-white text-[#26354D]';
               if (isSelected && feedback === 'correct') {
-                btnClass = 'bg-emerald-500 text-white border-2 border-emerald-600 animate-bounce';
+                btnClass = 'bg-emerald-600 text-white border border-emerald-700';
               } else if (isSelected && feedback === 'wrong') {
-                btnClass = 'bg-rose-500 text-white border-2 border-rose-600 animate-shake';
+                btnClass = 'bg-rose-600 text-white border border-rose-700 animate-shake';
               }
 
               return (
@@ -368,7 +491,7 @@ export const RegroupingGame: React.FC<RegroupingGameProps> = ({
                   key={idx}
                   onClick={() => handleAnswer(opt)}
                   disabled={feedback !== null}
-                  className={`py-3 sm:py-4 px-4 rounded-2xl font-black text-lg sm:text-2xl transition-all cursor-pointer shadow-xs min-h-[50px] ${btnClass}`}
+                  className={`py-3 sm:py-4 px-4 rounded-2xl font-extrabold text-lg sm:text-2xl transition-all cursor-pointer min-h-[50px] tabular-nums ${btnClass}`}
                 >
                   {opt.toLocaleString('fa-IR')}
                 </button>
@@ -377,8 +500,8 @@ export const RegroupingGame: React.FC<RegroupingGameProps> = ({
           </div>
 
           {feedback === 'correct' && (
-            <div className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3 text-right text-xs sm:text-sm font-bold text-emerald-800 space-y-1">
-              <div className="flex items-center gap-1.5 font-black text-emerald-900">
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-right text-xs sm:text-sm font-bold text-emerald-800 space-y-1">
+              <div className="flex items-center gap-1.5 font-extrabold text-emerald-900">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 <span>عالی بود! پاسخ {currentSub.correct.toLocaleString('fa-IR')} صحیح است.</span>
               </div>
@@ -393,15 +516,63 @@ export const RegroupingGame: React.FC<RegroupingGameProps> = ({
         </div>
       )}
 
-      {/* MODE 3: Word Problems */}
+      {/* MODE 3: Process Method (Left to Right) */}
+      {mode === 'process_method' && (
+        <div className="space-y-4">
+          <div className="clay-inset p-4 sm:p-6 text-center space-y-3">
+            <span className="text-xs sm:text-sm font-extrabold text-[#26354D] bg-white/80 px-3.5 py-1 rounded-full border border-amber-200/70 inline-block">
+              روش فرآیندی (شروع از چپ به راست)
+            </span>
+            <div dir="ltr" className="text-3xl sm:text-4xl font-extrabold tracking-wide py-2 text-[#26354D] tabular-nums">
+              {currentProc.expression}
+            </div>
+            <p className="clay-soft text-xs sm:text-sm font-bold p-3 leading-relaxed text-[#526582]">
+              {currentProc.steps}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+            {currentProc.options.map((opt, idx) => {
+              const isSelected = selectedAns === opt;
+              let btnClass = 'clay-soft hover:bg-white text-[#26354D]';
+              if (isSelected && feedback === 'correct') {
+                btnClass = 'bg-emerald-600 text-white border border-emerald-700';
+              } else if (isSelected && feedback === 'wrong') {
+                btnClass = 'bg-rose-600 text-white border border-rose-700 animate-shake';
+              }
+
+              return (
+                <button
+                  type="button"
+                  key={idx}
+                  onClick={() => handleAnswer(opt)}
+                  disabled={feedback !== null}
+                  className={`py-3 sm:py-4 px-4 rounded-2xl font-extrabold text-lg sm:text-2xl transition-all cursor-pointer min-h-[50px] tabular-nums ${btnClass}`}
+                >
+                  {opt.toLocaleString('fa-IR')}
+                </button>
+              );
+            })}
+          </div>
+
+          {feedback === 'correct' && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-center text-xs sm:text-sm font-bold text-emerald-900 flex items-center justify-center gap-2 animate-scale-in">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+              <span>{currentProc.explanation}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* MODE 4: Word Problems */}
       {mode === 'word_problems' && (
         <div className="space-y-4">
-          <div className="bg-gradient-to-tr from-emerald-600 via-teal-600 to-cyan-600 rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-white shadow-md space-y-3">
-            <span className="text-xs sm:text-sm font-bold bg-white/20 px-3 py-1 rounded-full border border-white/30 inline-block">
+          <div className="clay-inset p-4 sm:p-6 space-y-3">
+            <span className="text-xs sm:text-sm font-extrabold text-[#26354D] bg-white/80 px-3.5 py-1 rounded-full border border-amber-200/70 inline-block">
               مسئله کلامی و کاربردی
             </span>
 
-            <p className="text-sm sm:text-base font-bold leading-relaxed bg-black/20 p-4 rounded-2xl border border-white/20">
+            <p className="clay-soft text-sm sm:text-base font-bold leading-relaxed p-4 text-[#26354D]">
               {currentProb.text}
             </p>
           </div>
@@ -410,28 +581,29 @@ export const RegroupingGame: React.FC<RegroupingGameProps> = ({
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             {currentProb.options.map((opt, idx) => {
               const isSelected = selectedAns === opt;
-              let btnClass = 'bg-slate-50 hover:bg-emerald-100 text-slate-800 border-2 border-slate-200';
+              let btnClass = 'clay-soft hover:bg-white text-[#26354D]';
               if (isSelected && feedback === 'correct') {
-                btnClass = 'bg-emerald-500 text-white border-2 border-emerald-600 animate-bounce';
+                btnClass = 'bg-emerald-600 text-white border border-emerald-700';
               } else if (isSelected && feedback === 'wrong') {
-                btnClass = 'bg-rose-500 text-white border-2 border-rose-600 animate-shake';
+                btnClass = 'bg-rose-600 text-white border border-rose-700 animate-shake';
               }
 
               return (
                 <button
+                  type="button"
                   key={idx}
                   onClick={() => handleAnswer(opt)}
                   disabled={feedback !== null}
-                  className={`py-3 sm:py-4 px-4 rounded-2xl font-black text-base sm:text-xl transition-all cursor-pointer shadow-xs min-h-[50px] ${btnClass}`}
+                  className={`py-3 sm:py-4 px-4 rounded-2xl font-extrabold text-base sm:text-xl transition-all cursor-pointer min-h-[50px] tabular-nums ${btnClass}`}
                 >
-                  {opt.toLocaleString('fa-IR')} تومان
+                  {opt.toLocaleString('fa-IR')} {currentProb.unit}
                 </button>
               );
             })}
           </div>
 
           {feedback === 'correct' && (
-            <div className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3 text-center text-xs sm:text-sm font-bold text-emerald-800 flex items-center justify-center gap-2">
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-center text-xs sm:text-sm font-bold text-emerald-900 flex items-center justify-center gap-2 animate-scale-in">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
               <span>{currentProb.explanation}</span>
             </div>

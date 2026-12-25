@@ -21,7 +21,6 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
       const errorMsg = isFirefox
         ? 'ورودی صوتی در Firefox پشتیبانی نمی‌شود. لطفاً از Chrome یا Safari استفاده کنید.'
         : 'مرورگر شما از ورودی صوتی پشتیبانی نمی‌کند. لطفاً از Chrome یا Safari استفاده کنید.';
-      alert(errorMsg);
       onError?.(errorMsg);
       return;
     }

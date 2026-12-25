@@ -54,9 +54,6 @@ export const ParentalConsentModal: React.FC<ParentalConsentModalProps> = ({
   const [userAnswer, setUserAnswer] = useState('');
   const [challengeError, setChallengeError] = useState<string | null>(null);
 
-  // وضعیت‌های تنظیمات اختیاری
-  const [allowCloudBackup, setAllowCloudBackup] = useState(true);
-  const [allowLeaderboard, setAllowLeaderboard] = useState(false);
   const [confirmWipeStep, setConfirmWipeStep] = useState(false);
   const [wipeError, setWipeError] = useState<string | null>(null);
   const [isWiping, setIsWiping] = useState(false);
@@ -150,7 +147,12 @@ export const ParentalConsentModal: React.FC<ParentalConsentModalProps> = ({
       // Remove any scoped mistake or report cooldown cache keys stored for this device
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const key = localStorage.key(i);
-        if (key && (key.startsWith('local_') || key.startsWith('report_cooldown_'))) {
+        if (
+          key &&
+          (key.startsWith('local_') ||
+            key.startsWith('report_cooldown_') ||
+            key.startsWith('math_tutor_user_mistakes_v1'))
+        ) {
           localStorage.removeItem(key);
         }
       }

@@ -133,17 +133,27 @@ describe('API Integration — Auth, Profile Sync, Erasure, Leaderboard & Safe Tu
   });
 
   it('anonymizes phone numbers on leaderboard sync and serves zero-token safe fast-path chat', async () => {
-    const lbSync = await fetch(`${baseUrl}/api/leaderboard/sync`, {
+    const lbPhone = '09127776655';
+    const sendRes = await fetch(`${baseUrl}/api/auth/send-otp`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        userId: '09127776655',
-        name: 'امیرعلی',
-        avatar: 'lion',
-        stars: 99,
-        level: 4,
-        solvedCount: 40,
-      }),
+      body: JSON.stringify({ phoneNumber: lbPhone }),
+    });
+    const { demoCode } = await sendRes.json();
+    const verifyRes = await fetch(`${baseUrl}/api/auth/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phoneNumber: lbPhone, code: demoCode, studentName: 'امیرعلی محمدی' }),
+    });
+    const { token } = await verifyRes.json();
+
+    const lbSync = await fetch(`${baseUrl}/api/leaderboard/sync`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({}),
     });
     expect(lbSync.status).toBe(200);
 

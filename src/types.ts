@@ -37,10 +37,16 @@ export interface ChatMessage {
 
 export type QuestionDifficulty = 'easy' | 'medium' | 'hard';
 export type QuestionStatus = 'draft' | 'approved' | 'flagged' | 'rejected';
+export type Chapter5SubTopic =
+  | 'perimeter'
+  | 'area'
+  | 'geometry_angles_symmetry'
+  | 'measurement_units';
 
 export interface QuizQuestion {
   id: string;
   chapterId: ChapterId;
+  subTopic?: Chapter5SubTopic;
   difficulty?: QuestionDifficulty;
   question: string;
   options: string[];
@@ -69,6 +75,7 @@ export interface LessonExample {
 export interface Lesson {
   id: string;
   chapterId: ChapterId;
+  subTopic?: Chapter5SubTopic;
   title: string;
   lessonNumber: number;
   shortSummary: string;
@@ -143,6 +150,7 @@ export interface PricingPlan {
 
 export interface StudentProfile {
   phoneNumber?: string;
+  publicBoardId?: string;
   isLoggedIn?: boolean;
   name: string;
   avatar: string;
@@ -153,10 +161,10 @@ export interface StudentProfile {
   lastActiveDate?: string;
   lastDailyRewardDate?: string;
   solvedCount: number;
-  scannedImagesCount: number;
   unlockedBadges: string[];
   featuredBadgeId?: string;
   chapterMastery: Record<ChapterId, number>; // 0 to 100 percentage
+  subTopicMastery?: Record<string, { correct: number; total: number }>;
   parentalConsentAccepted?: boolean;
   parentalConsentDate?: string;
   mistakes?: MistakeRecord[];
@@ -166,6 +174,7 @@ export interface StudentProfile {
     chapterId: ChapterId;
     score: number;
     total: number;
+    subTopic?: string;
   }[];
 }
 
@@ -211,7 +220,6 @@ export interface Badge {
   category: BadgeCategory;
   requiredStars?: number;
   requiredSolved?: number;
-  requiredScanned?: number;
   requiredStreak?: number;
   requiredLevel?: number;
 }

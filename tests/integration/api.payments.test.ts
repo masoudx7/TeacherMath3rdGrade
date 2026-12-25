@@ -144,6 +144,21 @@ describe('API Integration — Cafe Bazaar, Myket & Zarinpal Payment Verification
     });
     expect(crossUserAttempt.status).toBe(409);
 
+    // 4b. New unverified purchase token without developerPayload or intentId must be rejected (400)
+    const missingPayloadAttempt = await fetch(`${baseUrl}/api/payments/verify`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenUserB}`,
+      },
+      body: JSON.stringify({
+        provider: 'bazaar',
+        planId: 'ai_pack_50',
+        purchaseToken: 'sandbox_bazaar_tok_missing_payload_999',
+      }),
+    });
+    expect(missingPayloadAttempt.status).toBe(400);
+
     // 5. History returns verified order for User A
     const historyRes = await fetch(`${baseUrl}/api/payments/history`, {
       headers: { Authorization: `Bearer ${tokenUserA}` },

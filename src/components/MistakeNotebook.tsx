@@ -2,76 +2,50 @@ import React, { useState, useEffect } from 'react';
 import { MistakeRecord, ChapterId } from '../types';
 import { CHAPTERS } from '../data/curriculum';
 import { playSound } from '../utils/sound';
-import { speakPersianText, stopPersianSpeech } from '../utils/speech';
+import { isSpeechSynthesisAvailable, speakPersianText, stopPersianSpeech } from '../utils/speech';
 import { apiUrl } from '../utils/apiConfig';
 import { getAuthHeaders, hasSessionToken } from '../utils/authSession';
-import { 
-  BookMarked, 
-  CheckCircle2, 
-  RotateCcw, 
-  Sparkles, 
-  AlertCircle, 
-  Volume2, 
-  HelpCircle, 
+import {
+  MISTAKES_STORAGE_KEY,
+  getMistakesStorageKey,
+  loadMistakesForUser,
+  saveMistakesForUser,
+  mergeMistakeRecords,
+} from '../utils/mistakeTracker';
+import { isRetryAnswerCorrect } from '../utils/mistakeAnswerMatch';
+import {
+  BookMarked,
+  CheckCircle2,
+  RotateCcw,
+  Sparkles,
+  AlertCircle,
+  Volume2,
   Filter,
   Check,
-  Award,
-  ChevronDown,
   Trash2
 } from 'lucide-react';
+
+export { MISTAKES_STORAGE_KEY };
 
 interface MistakeNotebookProps {
   soundEnabled: boolean;
   onAddStars: (stars: number) => void;
+  onRecordHistory?: (chapterId: ChapterId, score: number, total: number) => void;
   userId?: string;
 }
-
-export const MISTAKES_STORAGE_KEY = 'math_tutor_user_mistakes_v1';
-
-// Pre-seeded initial sample mistakes for standard 3rd grade if empty
-const DEFAULT_INITIAL_MISTAKES: MistakeRecord[] = [
-  {
-    id: 'mstk-seed-1',
-    chapterId: 'fractions',
-    question: 'کدام کسر بزرگ‌تر است؟ ۱/۴ یا ۳/۴؟',
-    wrongAnswer: '۱/۴',
-    correctAnswer: '۳/۴',
-    explanation: 'وقتی مخرج‌ها مساوی باشند (۴)، کسری که صورتش بزرگ‌تر است مقدار بیشتری از کل شکل را نشان می‌دهد.',
-    timestamp: Date.now() - 3600000 * 2,
-    resolved: false,
-    attempts: 1,
-    retryCount: 0
-  },
-  {
-    id: 'mstk-seed-2',
-    chapterId: 'multiplication_division',
-    question: 'حاصل ضرب ۷ × ۶ کدام است؟',
-    wrongAnswer: '۳۶',
-    correctAnswer: '۴۲',
-    explanation: '۷ دسته ۶ تایی برابر با ۴۲ است. ۳۶ حاصل ۶ × ۶ است.',
-    timestamp: Date.now() - 3600000 * 24,
-    resolved: false,
-    attempts: 1,
-    retryCount: 0
-  }
-];
 
 export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
   soundEnabled,
   onAddStars,
+  onRecordHistory,
   userId = 'default_user'
 }) => {
-  const [mistakes, setMistakes] = useState<MistakeRecord[]>(() => {
-    try {
-      const saved = localStorage.getItem(MISTAKES_STORAGE_KEY);
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    return DEFAULT_INITIAL_MISTAKES;
-  });
+  const storageKey = getMistakesStorageKey(userId);
+  const loadedKeyRef = React.useRef<string>(storageKey);
+
+  const [mistakes, setMistakes] = useState<MistakeRecord[]>(() =>
+    loadMistakesForUser(userId)
+  );
 
   const [filterChapter, setFilterChapter] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<'all' | 'unresolved' | 'resolved'>('all');
@@ -79,26 +53,35 @@ export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
   const [retryAnswer, setRetryAnswer] = useState<string>('');
   const [retryFeedback, setRetryFeedback] = useState<{ isCorrect: boolean; message: string } | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const retryTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Sync to localStorage and listen to real-time additions
   useEffect(() => {
-    const loadMistakes = () => {
-      try {
-        const saved = localStorage.getItem(MISTAKES_STORAGE_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setMistakes(parsed);
-          }
-        }
-      } catch (e) {
-        console.error(e);
-      }
+    return () => {
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    };
+  }, []);
+
+  // Reload isolated bucket when userId switches and listen to real-time additions for THIS user only
+  useEffect(() => {
+    const loadForCurrentUser = () => {
+      loadedKeyRef.current = storageKey;
+      setMistakes(loadMistakesForUser(userId));
     };
 
-    loadMistakes();
+    loadForCurrentUser();
+    setActiveRetryId(null);
+    setRetryAnswer('');
+    setRetryFeedback(null);
 
-    const handleStorage = () => loadMistakes();
+    const handleStorage = (event: Event) => {
+      if (event instanceof StorageEvent) {
+        if (event.key && event.key !== storageKey) return;
+      } else if (event instanceof CustomEvent && event.detail?.storageKey) {
+        if (event.detail.storageKey !== storageKey) return;
+      }
+      loadForCurrentUser();
+    };
+
     window.addEventListener('storage', handleStorage);
     window.addEventListener('mistake-added', handleStorage);
 
@@ -106,46 +89,42 @@ export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
       window.removeEventListener('storage', handleStorage);
       window.removeEventListener('mistake-added', handleStorage);
     };
-  }, []);
+  }, [userId, storageKey]);
 
+  // Persist strictly to the active user's bucket — never write stale previous-user state during switch
   useEffect(() => {
-    try {
-      localStorage.setItem(MISTAKES_STORAGE_KEY, JSON.stringify(mistakes));
-    } catch (e) {
-      console.error(e);
-    }
-  }, [mistakes]);
+    if (loadedKeyRef.current !== storageKey) return;
+    saveMistakesForUser(mistakes, userId);
+  }, [mistakes, userId, storageKey]);
 
-  // Sync from server API if user is authenticated with a verified session token
+  // Bidirectional sync from server API when authenticated with a verified session token
   useEffect(() => {
     if (!userId || userId === 'default_user' || userId === 'guest_student' || !hasSessionToken()) return;
+    let cancelled = false;
     fetch(apiUrl(`/api/user/mistakes/${encodeURIComponent(userId)}`), {
       headers: getAuthHeaders(),
     })
-      .then(res => (res.ok ? res.json() : null))
-      .then(data => {
-        if (!data || !Array.isArray(data.mistakes) || data.mistakes.length === 0) return;
-        setMistakes(prev => {
-          const existingQuestions = new Set(prev.map(item => item.question));
-          const normalizedRemote: MistakeRecord[] = data.mistakes
-            .filter((rm: any) => rm && rm.question && !existingQuestions.has(rm.question))
-            .map((rm: any) => ({
-              id: String(rm.id || `mstk_srv_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
-              chapterId: (rm.chapterId as ChapterId) || 'patterns',
-              question: String(rm.question),
-              wrongAnswer: String(rm.wrongAnswer ?? rm.userAnswer ?? ''),
-              correctAnswer: String(rm.correctAnswer ?? ''),
-              explanation: String(rm.explanation || 'پاسخ نادرست ثبت‌شده؛ برای مرور دوباره حل کن.'),
-              timestamp: typeof rm.timestamp === 'number' ? rm.timestamp : Date.parse(rm.timestamp || '') || Date.now(),
-              resolved: Boolean(rm.resolved),
-              attempts: typeof rm.attempts === 'number' ? rm.attempts : 1,
-              retryCount: typeof rm.retryCount === 'number' ? rm.retryCount : 0,
-            }));
-          if (normalizedRemote.length === 0) return prev;
-          return [...prev, ...normalizedRemote];
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !Array.isArray(data.mistakes) || data.mistakes.length === 0) return;
+        setMistakes((prev) => {
+          const { merged, idsToResolveOnServer, changed } = mergeMistakeRecords(prev, data.mistakes);
+          if (idsToResolveOnServer.length > 0 && hasSessionToken()) {
+            idsToResolveOnServer.forEach((mistakeId) => {
+              fetch(apiUrl('/api/user/mistakes/resolve'), {
+                method: 'POST',
+                headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({ userId, mistakeId }),
+              }).catch(() => {});
+            });
+          }
+          return changed ? merged : prev;
         });
       })
-      .catch(err => console.warn('Failed to fetch mistakes from server:', err));
+      .catch((err) => console.warn('Failed to fetch mistakes from server:', err));
+    return () => {
+      cancelled = true;
+    };
   }, [userId]);
 
   const handleSpeak = (id: string, text: string) => {
@@ -170,31 +149,24 @@ export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
     setRetryFeedback(null);
   };
 
-  const normalizeDigits = (val: string) =>
-    val
-      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776))
-      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632))
-      .trim()
-      .replace(/\s+/g, '');
-
   const handleSubmitRetry = (m: MistakeRecord) => {
     if (!retryAnswer.trim()) return;
 
-    const normalizedUser = normalizeDigits(retryAnswer);
-    const normalizedCorrect = normalizeDigits(m.correctAnswer);
-
-    const isCorrect =
-      normalizedUser === normalizedCorrect ||
-      (normalizedCorrect.length > 0 && normalizedUser.includes(normalizedCorrect)) ||
-      (normalizedUser.length > 0 && normalizedCorrect.includes(normalizedUser));
+    const isCorrect = isRetryAnswerCorrect(retryAnswer, m.correctAnswer);
 
     if (isCorrect) {
+      const wasUnresolved = !m.resolved;
       playSound('correct', soundEnabled);
       setRetryFeedback({
         isCorrect: true,
-        message: 'آفرین قهرمان! پاسخ کاملاً درست است. ۳ ستاره پاداش گرفتی! 🌟'
+        message: wasUnresolved
+          ? 'آفرین قهرمان! پاسخ درست است؛ ۳ ستاره پاداش گرفتی و تسلط این فصلت بیشتر شد! 🌟'
+          : 'آفرین! مهارتت در این سؤال کاملاً تثبیت شد! 🌟'
       });
-      onAddStars(3);
+      if (wasUnresolved) {
+        onAddStars(3);
+        onRecordHistory?.(m.chapterId, 1, 1);
+      }
 
       // Mark mistake as resolved
       const updated = mistakes.map(item => {
@@ -202,7 +174,7 @@ export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
           return {
             ...item,
             resolved: true,
-            retryCount: item.retryCount + 1,
+            retryCount: (item.retryCount || 0) + 1,
           };
         }
         return item;
@@ -218,7 +190,8 @@ export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
         }).catch(err => console.warn(err));
       }
 
-      setTimeout(() => {
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = setTimeout(() => {
         setActiveRetryId(null);
         setRetryFeedback(null);
       }, 2500);
@@ -255,69 +228,69 @@ export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
   return (
     <div className="w-full max-w-full overflow-x-hidden px-2 sm:px-4 max-w-5xl mx-auto space-y-6 dir-rtl box-border">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-[#FF7675] to-[#D63031] text-white rounded-[2rem] p-6 sm:p-8 shadow-sm relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-        <div className="space-y-2 z-10">
-          <div className="inline-flex items-center gap-1.5 bg-white/20 backdrop-blur-md px-3.5 py-1 rounded-full text-xs font-bold">
-            <BookMarked className="w-4 h-4 text-white" />
-            <span>یادگیری از اشتباهات (Smart Mistake Notebook)</span>
+      <div className="clay-card p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+        <div className="space-y-2">
+          <div className="inline-flex items-center gap-1.5 bg-rose-50 text-rose-800 px-3.5 py-1 rounded-full text-xs font-bold border border-rose-200/80">
+            <BookMarked className="w-4 h-4 text-rose-600" />
+            <span>یادگیری از اشتباهات</span>
           </div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            دفترچه هوشمند اشتباهات من 📝
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-[#26354D] tracking-tight">
+            دفترچه هوشمند اشتباهات من
           </h2>
-          <p className="text-xs sm:text-sm text-rose-100 max-w-xl font-medium leading-relaxed">
-            اشتباهات بهترین فرصت برای یادگیری هستند! هر مسئله‌ای که در آزمون‌ها یا تکالیف اشتباه پاسخ داده شده اینجا جمع‌آوری می‌شود تا با راهنمای گام‌به‌گام آن‌ها را دوباره حل کنی و ستاره بگیری.
+          <p className="text-xs sm:text-sm text-slate-600 max-w-xl font-medium leading-relaxed">
+            اشتباهات بهترین فرصت برای یادگیری هستند! هر مسئله‌ای که در آزمون‌ها یا تکالیف اشتباه پاسخ داده شده اینجا جمع‌آوری می‌شود تا با راهنمای گام‌به‌گام دوباره حلش کنی و ستاره بگیری.
           </p>
         </div>
 
-        {/* Counter Pill Stats */}
-        <div className="flex items-center gap-3 z-10">
-          <div className="bg-white/15 backdrop-blur-md border border-white/30 rounded-2xl p-3 text-center min-w-[90px]">
-            <span className="text-2xl font-black block">{unresolvedCount}</span>
-            <span className="text-[11px] text-rose-100 font-bold">نیاز به تمرین</span>
+        {/* Counter Stats */}
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="clay-inset px-4 py-3 text-center min-w-[96px]">
+            <span className="text-2xl font-extrabold block text-rose-700 tabular-nums">{unresolvedCount.toLocaleString('fa-IR')}</span>
+            <span className="text-[11px] text-slate-600 font-bold">نیاز به تمرین</span>
           </div>
-          <div className="bg-white/15 backdrop-blur-md border border-white/30 rounded-2xl p-3 text-center min-w-[90px]">
-            <span className="text-2xl font-black block text-emerald-300">{resolvedCount}</span>
-            <span className="text-[11px] text-emerald-100 font-bold">برطرف شده</span>
+          <div className="clay-inset px-4 py-3 text-center min-w-[96px]">
+            <span className="text-2xl font-extrabold block text-emerald-700 tabular-nums">{resolvedCount.toLocaleString('fa-IR')}</span>
+            <span className="text-[11px] text-slate-600 font-bold">برطرف شده</span>
           </div>
         </div>
       </div>
 
       {/* Filters Toolbar */}
-      <div className="bg-white rounded-2xl p-4 border-2 border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-3">
+      <div className="clay-card p-4 flex flex-wrap items-center justify-between gap-3">
         {/* Status Filter */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <span className="text-xs font-bold text-slate-500 flex items-center gap-1">
             <Filter className="w-3.5 h-3.5" /> وضعیت:
           </span>
           <button
             onClick={() => setFilterStatus('all')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer tabular-nums ${
               filterStatus === 'all'
-                ? 'bg-[#6C5CE7] text-white shadow-xs'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                ? 'clay-btn-primary'
+                : 'clay-soft text-slate-600 hover:bg-white'
             }`}
           >
-            همه ({mistakes.length})
+            همه ({mistakes.length.toLocaleString('fa-IR')})
           </button>
           <button
             onClick={() => setFilterStatus('unresolved')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer tabular-nums ${
               filterStatus === 'unresolved'
-                ? 'bg-rose-500 text-white shadow-xs'
+                ? 'bg-rose-600 text-white shadow-xs'
                 : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
             }`}
           >
-            نیاز به تمرین ({unresolvedCount})
+            نیاز به تمرین ({unresolvedCount.toLocaleString('fa-IR')})
           </button>
           <button
             onClick={() => setFilterStatus('resolved')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer tabular-nums ${
               filterStatus === 'resolved'
                 ? 'bg-emerald-600 text-white shadow-xs'
                 : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
             }`}
           >
-            برطرف شده ({resolvedCount})
+            برطرف شده ({resolvedCount.toLocaleString('fa-IR')})
           </button>
         </div>
 
@@ -328,7 +301,7 @@ export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
             value={filterChapter}
             onChange={(e) => setFilterChapter(e.target.value)}
             aria-label="فیلتر بر اساس فصل کتاب"
-            className="bg-slate-100 border border-slate-300 text-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-[#6C5CE7] cursor-pointer"
+            className="clay-inset text-[#26354D] rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-amber-400 cursor-pointer"
           >
             <option value="all">همه فصل‌های کتاب (۸ فصل)</option>
             {CHAPTERS.map(c => (
@@ -342,7 +315,7 @@ export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
 
       {/* Mistake Cards List */}
       {filteredMistakes.length === 0 ? (
-        <div className="bg-white rounded-[2rem] p-12 text-center border-2 border-slate-200/80 shadow-xs space-y-4">
+        <div className="clay-card p-12 text-center space-y-4">
           <div className="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center text-4xl mx-auto shadow-xs">
             🎉
           </div>
@@ -391,17 +364,19 @@ export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
 
                   <div className="flex items-center gap-2">
                     {/* Audio read button */}
-                    <button
-                      onClick={() => handleSpeak(m.id, `${m.question}. پاسخ درست: ${m.correctAnswer}. توضیح: ${m.explanation}`)}
-                      className={`p-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        speakingId === m.id
-                          ? 'clay-btn-primary'
-                          : 'clay-soft text-slate-600 hover:text-[#26354D]'
-                      }`}
-                      title="خواندن صوتی متن مسئله و توضیح"
-                    >
-                      <Volume2 className="w-4 h-4" />
-                    </button>
+                    {isSpeechSynthesisAvailable() && (
+                      <button
+                        onClick={() => handleSpeak(m.id, `${m.question}. پاسخ درست: ${m.correctAnswer}. توضیح: ${m.explanation}`)}
+                        className={`p-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                          speakingId === m.id
+                            ? 'clay-btn-primary'
+                            : 'clay-soft text-slate-600 hover:text-[#26354D]'
+                        }`}
+                        title="خواندن صوتی متن مسئله و توضیح"
+                      >
+                        <Volume2 className="w-4 h-4" />
+                      </button>
+                    )}
 
                     <button
                       onClick={() => handleDeleteMistake(m.id)}
@@ -439,9 +414,9 @@ export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
                 </div>
 
                 {/* AI Explanation / Diagnosis */}
-                <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 space-y-1.5 text-xs text-indigo-950">
-                  <span className="font-bold text-indigo-700 flex items-center gap-1">
-                    <Sparkles className="w-4 h-4 text-indigo-600" />
+                <div className="clay-inset p-4 space-y-1.5 text-xs text-[#26354D]">
+                  <span className="font-bold text-amber-800 flex items-center gap-1">
+                    <Sparkles className="w-4 h-4 text-amber-600" />
                     تحلیل آموزگار هوشمند (راهنمای یادگیری):
                   </span>
                   <p className="leading-relaxed font-medium">{m.explanation}</p>
@@ -464,13 +439,13 @@ export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
                   ) : (
                     <div className="clay-inset p-4 space-y-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-[#6C5CE7] flex items-center gap-1">
-                          <RotateCcw className="w-4 h-4" />
-                          پاسخ درست را وارد یا انتخاب کن:
+                        <span className="text-xs font-bold text-[#26354D] flex items-center gap-1">
+                          <RotateCcw className="w-4 h-4 text-amber-600" />
+                          پاسخ درست را وارد کن:
                         </span>
                         <button
                           onClick={() => setActiveRetryId(null)}
-                          className="text-xs text-slate-400 hover:text-slate-600 font-bold"
+                          className="text-xs text-slate-500 hover:text-[#26354D] font-bold cursor-pointer"
                         >
                           انصراف
                         </button>
@@ -485,7 +460,7 @@ export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
                             if (e.key === 'Enter') handleSubmitRetry(m);
                           }}
                           placeholder="پاسخ خود را اینجا بنویسید..."
-                          className="flex-1 bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#6C5CE7]"
+                          className="flex-1 bg-white border border-amber-200 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold text-[#26354D] focus:outline-hidden focus:ring-2 focus:ring-amber-400"
                           autoFocus
                         />
                         <button
@@ -496,6 +471,9 @@ export const MistakeNotebook: React.FC<MistakeNotebookProps> = ({
                           <span>ثبت پاسخ</span>
                         </button>
                       </div>
+                      <p className="text-[11px] text-slate-500 font-medium">
+                        راهنما: می‌توانی با عدد فارسی یا انگلیسی، کسر (مثل ۳/۴ یا «سه چهارم») و در تقسیم‌های باقی‌مانده‌دار فقط دو عدد خارج‌قسمت و باقی‌مانده (مثل ۳ و ۱) را بنویسی.
+                      </p>
 
                       {/* Retry Feedback Alert */}
                       {retryFeedback && (

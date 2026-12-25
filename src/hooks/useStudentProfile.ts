@@ -21,7 +21,6 @@ export const DEFAULT_PROFILE: StudentProfile = {
   level: 1,
   streakDays: 1,
   solvedCount: 0,
-  scannedImagesCount: 0,
   unlockedBadges: [],
   chapterMastery: {
     patterns: 0,
@@ -104,12 +103,27 @@ export function useStudentProfile(onSuppressNextCelebration?: () => void) {
     }
   });
 
+  const [sessionExpired, setSessionExpired] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return Boolean(parsed?.isLoggedIn && !hasSessionToken());
+      }
+    } catch {}
+    return false;
+  });
+
   const [profile, setProfile] = useState<StudentProfile>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        return finalizeProfileWithBadges({ ...DEFAULT_PROFILE, ...parsed });
+        const restored = { ...DEFAULT_PROFILE, ...parsed };
+        if (restored.isLoggedIn && !hasSessionToken()) {
+          restored.isLoggedIn = false;
+        }
+        return finalizeProfileWithBadges(restored);
       }
     } catch (e) {
       console.error(e);
@@ -117,12 +131,24 @@ export function useStudentProfile(onSuppressNextCelebration?: () => void) {
     return finalizeProfileWithBadges({ ...DEFAULT_PROFILE });
   });
 
+  const dismissSessionExpired = useCallback(() => {
+    setSessionExpired(false);
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
       if (profile.isLoggedIn && profile.phoneNumber) {
         saveAccountToStore(profile);
-        syncProgressToServer(profile);
+        syncProgressToServer(profile).then((merged) => {
+          if (merged?.publicBoardId && merged.publicBoardId !== profile.publicBoardId) {
+            setProfile((prev) =>
+              prev.publicBoardId === merged.publicBoardId
+                ? prev
+                : { ...prev, publicBoardId: merged.publicBoardId }
+            );
+          }
+        });
       }
     } catch (e) {
       console.error(e);
@@ -163,6 +189,7 @@ export function useStudentProfile(onSuppressNextCelebration?: () => void) {
       if (token) {
         setSessionToken(token);
       }
+      setSessionExpired(false);
 
       const syncConsentFromRemote = (remoteData?: any) => {
         if (remoteData?.parentalConsentAccepted) {
@@ -186,6 +213,7 @@ export function useStudentProfile(onSuppressNextCelebration?: () => void) {
           ...source,
           phoneNumber,
           isLoggedIn: true,
+          publicBoardId: source?.publicBoardId || serverProfile?.publicBoardId,
           name: name && name.trim() ? name.trim() : source?.name || 'دانش‌آموز کوشا',
         });
         onSuppressNextCelebration?.();
@@ -235,6 +263,7 @@ export function useStudentProfile(onSuppressNextCelebration?: () => void) {
       unlockedBadges: [],
     };
     onSuppressNextCelebration?.();
+    setSessionExpired(false);
     setProfile(resetProfile);
     clearSessionToken();
 
@@ -288,37 +317,66 @@ export function useStudentProfile(onSuppressNextCelebration?: () => void) {
     );
   }, []);
 
-  const incrementScanned = useCallback(() => {
-    setProfile((prev) =>
-      finalizeProfileWithBadges({
-        ...prev,
-        scannedImagesCount: (prev.scannedImagesCount || 0) + 1,
-      })
-    );
-  }, []);
+  const recordHistory = useCallback(
+    (
+      chapterId: ChapterId,
+      score: number,
+      total: number,
+      subTopic?: string,
+      subTopicBreakdown?: Record<string, { correct: number; total: number }>
+    ) => {
+      setProfile((prev) => {
+        const newMastery = { ...prev.chapterMastery };
+        const perfPercent = Math.min(100, Math.max(0, Math.round((score / Math.max(1, total)) * 100)));
+        const hasPriorHistory = prev.history.some((h) => h.chapterId === chapterId);
+        if (!hasPriorHistory) {
+          newMastery[chapterId] = perfPercent;
+        } else {
+          const currentVal = newMastery[chapterId] ?? perfPercent;
+          newMastery[chapterId] = Math.min(100, Math.max(0, Math.round(currentVal * 0.7 + perfPercent * 0.3)));
+        }
 
-  const recordHistory = useCallback((chapterId: ChapterId, score: number, total: number) => {
-    setProfile((prev) => {
-      const newMastery = { ...prev.chapterMastery };
-      const currentVal = newMastery[chapterId] || 50;
-      const perfPercent = Math.round((score / Math.max(1, total)) * 100);
-      newMastery[chapterId] = Math.min(100, Math.round((currentVal + perfPercent) / 2));
+        const nextSubTopicMastery = { ...(prev.subTopicMastery || {}) };
+        let hasSubTopicUpdates = false;
+        if (subTopic) {
+          const prevSub = nextSubTopicMastery[subTopic] || { correct: 0, total: 0 };
+          nextSubTopicMastery[subTopic] = {
+            correct: prevSub.correct + Math.max(0, Math.min(score, total)),
+            total: prevSub.total + Math.max(1, total),
+          };
+          hasSubTopicUpdates = true;
+        }
+        if (subTopicBreakdown) {
+          for (const [key, stat] of Object.entries(subTopicBreakdown)) {
+            if (!stat || stat.total <= 0) continue;
+            const prevSub = nextSubTopicMastery[key] || { correct: 0, total: 0 };
+            nextSubTopicMastery[key] = {
+              correct: prevSub.correct + Math.max(0, Math.min(stat.correct, stat.total)),
+              total: prevSub.total + Math.max(1, stat.total),
+            };
+            hasSubTopicUpdates = true;
+          }
+        }
 
-      return finalizeProfileWithBadges({
-        ...prev,
-        chapterMastery: newMastery,
-        history: [
-          ...prev.history,
-          {
-            date: new Date().toLocaleDateString('fa-IR'),
-            chapterId,
-            score,
-            total,
-          },
-        ],
+        return finalizeProfileWithBadges({
+          ...prev,
+          chapterMastery: newMastery,
+          ...(hasSubTopicUpdates ? { subTopicMastery: nextSubTopicMastery } : {}),
+          history: [
+            ...prev.history,
+            {
+              date: new Date().toLocaleDateString('fa-IR'),
+              chapterId,
+              score,
+              total,
+              ...(subTopic ? { subTopic } : {}),
+            },
+          ],
+        });
       });
-    });
-  }, []);
+    },
+    []
+  );
 
   const updateProfile = useCallback((updated: Partial<StudentProfile>) => {
     setProfile((prev) => finalizeProfileWithBadges({ ...prev, ...updated }));
@@ -339,12 +397,13 @@ export function useStudentProfile(onSuppressNextCelebration?: () => void) {
     profile,
     setProfile,
     isParentalConsentOpen,
+    sessionExpired,
+    dismissSessionExpired,
     acceptParentalConsent,
     handleLoginSuccess,
     handleLogout,
     addStars,
     incrementSolved,
-    incrementScanned,
     recordHistory,
     updateProfile,
     recordDailyHabitStreak,

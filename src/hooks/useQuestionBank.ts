@@ -13,6 +13,7 @@ import {
   OFFLINE_BANK_MAX_QUESTIONS,
 } from '../utils/offlineQuestionBank';
 import { apiUrl } from '../utils/apiConfig';
+import { getAuthHeaders } from '../utils/authSession';
 
 export interface UseQuestionBankOptions {
   chapterId: ChapterId;
@@ -51,7 +52,7 @@ export async function syncAndGrowOfflineQuestionBank(): Promise<void> {
 
     const growRes = await fetch(apiUrl('/api/questions/auto-grow'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     });
 
     if (growRes.ok) {
@@ -137,14 +138,15 @@ export function useQuestionBank(options: UseQuestionBankOptions) {
   const generateSingleBatch = useCallback(
     async (
       targetDifficulty: QuestionDifficulty = difficulty || 'medium',
-      currentPool: QuizQuestion[]
+      currentPool: QuizQuestion[],
+      targetChapterId: ChapterId = chapterId
     ): Promise<QuizQuestion[]> => {
       try {
         const res = await fetch(apiUrl('/api/questions/generate'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
-            chapterId,
+            chapterId: targetChapterId,
             difficulty: targetDifficulty,
             count: 5,
             existingTitles: currentPool.slice(-20).map((q) => q.question),
@@ -161,11 +163,13 @@ export function useQuestionBank(options: UseQuestionBankOptions) {
           await saveOfflineQuestions(freshQuestions);
           await refreshOfflineCount();
 
-          setQuestions((prev) => {
-            const existingIds = new Set(prev.map((q) => q.id));
-            const fresh = freshQuestions.filter((q) => !existingIds.has(q.id));
-            return [...prev, ...fresh];
-          });
+          if (targetChapterId === chapterId) {
+            setQuestions((prev) => {
+              const existingIds = new Set(prev.map((q) => q.id));
+              const fresh = freshQuestions.filter((q) => !existingIds.has(q.id));
+              return [...prev, ...fresh];
+            });
+          }
           return freshQuestions;
         }
         return [];
@@ -179,17 +183,22 @@ export function useQuestionBank(options: UseQuestionBankOptions) {
   );
 
   const generateMore = useCallback(
-    async (targetDifficulty: QuestionDifficulty = difficulty || 'medium') => {
+    async (
+      targetDifficulty: QuestionDifficulty = difficulty || 'medium',
+      overrideChapterId?: ChapterId
+    ) => {
       if (isGenerating || isExecutingRefillRef.current) return [];
+      const activeChapter = overrideChapterId || chapterId;
       setIsGenerating(true);
       setError(null);
       try {
-        return await generateSingleBatch(targetDifficulty, questions);
+        const pool = activeChapter === chapterId ? questions : SAMPLE_QUIZZES[activeChapter] || [];
+        return await generateSingleBatch(targetDifficulty, pool, activeChapter);
       } finally {
         setIsGenerating(false);
       }
     },
-    [difficulty, isGenerating, generateSingleBatch, questions]
+    [chapterId, difficulty, isGenerating, generateSingleBatch, questions]
   );
 
   useEffect(() => {

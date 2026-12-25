@@ -1,4 +1,5 @@
 import { ReportItem, ReportAnswerRequest, IssueType } from '../types';
+import { loadLocalStore, saveLocalStore } from './localPersistence';
 
 let cachedKv: any = null;
 let kvLoadAttempted = false;
@@ -12,45 +13,79 @@ async function getSafeKv() {
       cachedKv = kvModule.kv || (kvModule as any).default?.kv || kvModule;
       return cachedKv;
     } catch (err) {
-      console.warn('[ReportStore] @vercel/kv could not be loaded, using memory fallback:', err);
+      console.warn('[ReportStore] @vercel/kv could not be loaded, using local fallback:', err);
     }
   }
   return null;
 }
 
-const memoryReportsMap = new Map<string, ReportItem>();
-const memoryPendingKeys: string[] = [];
-const memoryReviewedKeys: string[] = [];
+interface PersistedReportsSnapshot {
+  items: [string, ReportItem][];
+  pending: string[];
+  reviewed: string[];
+}
 
-// Helper to sanitize inputs against XSS
-export function sanitizeText(str?: string): string {
-  if (!str) return '';
+const loadedSnapshot = loadLocalStore<PersistedReportsSnapshot>('reports', {
+  items: [],
+  pending: [],
+  reviewed: [],
+});
+
+const memoryReportsMap = new Map<string, ReportItem>(loadedSnapshot.items || []);
+const memoryPendingKeys: string[] = Array.isArray(loadedSnapshot.pending) ? loadedSnapshot.pending : [];
+const memoryReviewedKeys: string[] = Array.isArray(loadedSnapshot.reviewed) ? loadedSnapshot.reviewed : [];
+
+function persistReportsSnapshot() {
+  saveLocalStore('reports', {
+    items: Array.from(memoryReportsMap.entries()),
+    pending: memoryPendingKeys,
+    reviewed: memoryReviewedKeys,
+  });
+}
+
+/**
+ * پاک‌سازی ایمن متن‌های ساده بدون HTML-escape کردن (React به‌صورت ذاتی در JSX از XSS جلوگیری می‌کند،
+ * بنابراین escape کردن دوباره باعث نمایش کاراکترهایی مثل &lt; یا &#x2F; در رابط ادمین می‌شود).
+ */
+export function sanitizeText(str?: string, maxLength = 2000): string {
+  if (typeof str !== 'string') return '';
   return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#x27;')
-    .replace(/\//g, '&#x2F;');
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, maxLength);
+}
+
+function sanitizeKeySegment(raw: unknown, fallback = 'msg'): string {
+  const cleaned = String(raw ?? '')
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 64);
+  return cleaned || fallback;
 }
 
 export class ReportStoreService {
   async saveReport(request: ReportAnswerRequest): Promise<ReportItem> {
-    const timestamp = request.timestamp || Date.now();
-    const key = `report:${timestamp}:${request.messageId}`;
-    
-    const sanitizedExplanation = sanitizeText(request.explanation);
-    const sanitizedQuestion = sanitizeText(request.question);
-    
+    const rawTs = Number(request.timestamp);
+    const timestamp =
+      Number.isFinite(rawTs) && rawTs > 0 && rawTs <= Date.now() + 24 * 60 * 60 * 1000
+        ? Math.floor(rawTs)
+        : Date.now();
+    const safeMessageId = sanitizeKeySegment(request.messageId, 'msg');
+    const safeSessionId = sanitizeKeySegment(request.sessionId, 'default_session');
+    const key = `report:${timestamp}:${safeMessageId}`;
+
+    const sanitizedExplanation = sanitizeText(request.explanation, 2000);
+    const sanitizedQuestion = sanitizeText(request.question, 1500);
+    const sanitizedAiResponse = sanitizeText(request.aiResponse, 4000);
+
     const reportItem: ReportItem = {
       id: key,
-      sessionId: request.sessionId,
-      messageId: request.messageId,
+      sessionId: safeSessionId,
+      messageId: safeMessageId,
       question: sanitizedQuestion,
-      aiResponse: request.aiResponse,
+      aiResponse: sanitizedAiResponse,
       issueType: request.issueType,
       explanation: sanitizedExplanation,
-      userId: request.userId,
+      userId: sanitizeText(request.userId, 128),
       timestamp,
       status: 'pending',
     };
@@ -61,7 +96,7 @@ export class ReportStoreService {
         // Save report with 90-day TTL (7,776,000 seconds)
         const TTL_90_DAYS = 90 * 24 * 60 * 60;
         await kv.set(key, JSON.stringify(reportItem), { ex: TTL_90_DAYS });
-        
+
         // Push key to pending list
         if (typeof kv.lpush === 'function') {
           await kv.lpush('reports:pending', key);
@@ -70,18 +105,21 @@ export class ReportStoreService {
           }
         }
       } catch (err) {
-        console.warn('[ReportStore] KV save failed, falling back to memory:', err);
+        console.warn('[ReportStore] KV save failed, falling back to local store:', err);
       }
     }
 
-    // Always maintain in memory as fallback
     memoryReportsMap.set(key, reportItem);
     if (!memoryPendingKeys.includes(key)) {
       memoryPendingKeys.unshift(key);
-      if (memoryPendingKeys.length > 500) memoryPendingKeys.pop();
+      if (memoryPendingKeys.length > 500) {
+        const evicted = memoryPendingKeys.pop();
+        if (evicted) memoryReportsMap.delete(evicted);
+      }
     }
+    persistReportsSnapshot();
 
-    console.log(`[ReportService] New report filed (Type: ${request.issueType}, Message: ${request.messageId})`);
+    console.log(`[ReportService] New report filed (Type: ${request.issueType}, Message: ${safeMessageId})`);
     return reportItem;
   }
 
@@ -95,9 +133,9 @@ export class ReportStoreService {
 
     if (kv && typeof kv.lrange === 'function') {
       try {
-        const pendingKeys: string[] = await kv.lrange('reports:pending', 0, -1) || [];
-        const reviewedKeys: string[] = await kv.lrange('reports:reviewed', 0, -1) || [];
-        
+        const pendingKeys: string[] = (await kv.lrange('reports:pending', 0, -1)) || [];
+        const reviewedKeys: string[] = (await kv.lrange('reports:reviewed', 0, -1)) || [];
+
         const allKeys = Array.from(new Set([...pendingKeys, ...reviewedKeys]));
         for (const k of allKeys) {
           const raw = await kv.get(k);
@@ -107,7 +145,7 @@ export class ReportStoreService {
           }
         }
       } catch (err) {
-        console.warn('[ReportStore] KV read failed, using memory:', err);
+        console.warn('[ReportStore] KV read failed, using local store:', err);
       }
     }
 
@@ -120,18 +158,19 @@ export class ReportStoreService {
 
     // Apply filters
     if (options.status && options.status !== 'all') {
-      reportsList = reportsList.filter(r => r.status === options.status);
+      reportsList = reportsList.filter((r) => r.status === options.status);
     }
     if (options.issueType && options.issueType !== 'all') {
-      reportsList = reportsList.filter(r => r.issueType === options.issueType);
+      reportsList = reportsList.filter((r) => r.issueType === options.issueType);
     }
     if (options.search && options.search.trim()) {
       const q = options.search.trim().toLowerCase();
-      reportsList = reportsList.filter(r => 
-        (r.question && r.question.toLowerCase().includes(q)) ||
-        (r.explanation && r.explanation.toLowerCase().includes(q)) ||
-        (r.userId && r.userId.toLowerCase().includes(q)) ||
-        (r.aiResponse && r.aiResponse.toLowerCase().includes(q))
+      reportsList = reportsList.filter(
+        (r) =>
+          (r.question && r.question.toLowerCase().includes(q)) ||
+          (r.explanation && r.explanation.toLowerCase().includes(q)) ||
+          (r.userId && r.userId.toLowerCase().includes(q)) ||
+          (r.aiResponse && r.aiResponse.toLowerCase().includes(q))
       );
     }
 
@@ -169,31 +208,37 @@ export class ReportStoreService {
       const pIdx = memoryPendingKeys.indexOf(reportKey);
       if (pIdx > -1) memoryPendingKeys.splice(pIdx, 1);
       if (!memoryReviewedKeys.includes(reportKey)) memoryReviewedKeys.unshift(reportKey);
+      persistReportsSnapshot();
       return true;
     }
-    return true;
+    return false;
   }
 
   async deleteReport(reportKey: string): Promise<boolean> {
     const kv = await getSafeKv();
     if (kv) {
-      try {
-        if (typeof kv.del === 'function') await kv.del(reportKey);
-        if (typeof kv.lrem === 'function') {
-          await kv.lrem('reports:pending', 0, reportKey);
-          await kv.lrem('reports:reviewed', 0, reportKey);
-        }
-      } catch (err) {
-        console.warn('[ReportStore] KV delete failed:', err);
+      if (typeof kv.del === 'function') await kv.del(reportKey);
+      if (typeof kv.lrem === 'function') {
+        await kv.lrem('reports:pending', 0, reportKey);
+        await kv.lrem('reports:reviewed', 0, reportKey);
+      }
+    } else if (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN) {
+      const res = await fetch(`${process.env.KV_REST_API_URL}/del/${encodeURIComponent(reportKey)}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${process.env.KV_REST_API_TOKEN}` },
+      });
+      if (!res.ok) {
+        throw new Error(`Failed to delete report from KV (HTTP ${res.status})`);
       }
     }
 
-    memoryReportsMap.delete(reportKey);
+    const deleted = memoryReportsMap.delete(reportKey);
     const pIdx = memoryPendingKeys.indexOf(reportKey);
     if (pIdx > -1) memoryPendingKeys.splice(pIdx, 1);
     const rIdx = memoryReviewedKeys.indexOf(reportKey);
     if (rIdx > -1) memoryReviewedKeys.splice(rIdx, 1);
-    return true;
+    persistReportsSnapshot();
+    return deleted;
   }
 
   async deleteReportsForUser(userId: string): Promise<number> {

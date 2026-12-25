@@ -1,138 +1,364 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { playSound } from '../../utils/sound';
 import { addMistakeInstant } from '../../utils/mistakeTracker';
-import { Trophy, Flame, CheckCircle2, BarChart2, PieChart, Sparkles } from 'lucide-react';
+import { Trophy, Flame, CheckCircle2, BarChart2, Image as ImageIcon, Disc, Hash } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { TallyVisual } from '../CurriculumVisual';
 
 interface StatisticsGameProps {
   soundEnabled: boolean;
   onAddStars: (count: number) => void;
   onIncrementSolved: () => void;
+  onWrongAnswer?: () => void;
 }
 
-type Mode = 'tally' | 'barchart' | 'probability';
+type Mode = 'tally' | 'barchart' | 'pictograph' | 'probability';
+type PictoKind = 'apple' | 'flower' | 'book' | 'bike';
+
+const toFa = (n: number) => n.toLocaleString('fa-IR');
+
+const PictographSymbol: React.FC<{ kind: PictoKind; half?: boolean; size?: 'sm' | 'md' }> = ({
+  kind,
+  half = false,
+  size = 'md',
+}) => {
+  const dim = size === 'sm' ? 'w-5 h-5' : 'w-7 h-7 sm:w-8 sm:h-8';
+  const clipId = `half-clip-${kind}-${size}`;
+
+  const renderShape = () => {
+    switch (kind) {
+      case 'apple':
+        return (
+          <g>
+            <circle cx={14} cy={16} r={9} fill="#EF4444" stroke="#991B1B" strokeWidth={1.6} />
+            <path d="M14 7 C15 3.5, 19 3.5, 18.5 6" fill="none" stroke="#15803D" strokeWidth={2.2} strokeLinecap="round" />
+            <circle cx={11} cy={13} r={1.8} fill="#FCA5A5" opacity={0.7} />
+          </g>
+        );
+      case 'flower':
+        return (
+          <g>
+            {[0, 72, 144, 216, 288].map((deg) => (
+              <ellipse
+                key={deg}
+                cx={14}
+                cy={7}
+                rx={3.6}
+                ry={5.6}
+                fill="#FB7185"
+                stroke="#BE123C"
+                strokeWidth={1.2}
+                transform={`rotate(${deg} 14 14)`}
+              />
+            ))}
+            <circle cx={14} cy={14} r={3.6} fill="#FBBF24" stroke="#B45309" strokeWidth={1.2} />
+          </g>
+        );
+      case 'book':
+        return (
+          <g>
+            <rect x={4} y={5} width={20} height={18} rx={3} fill="#2563EB" stroke="#1E3A8A" strokeWidth={1.6} />
+            <line x1={14} y1={5} x2={14} y2={23} stroke="#DBEAFE" strokeWidth={2} />
+            <rect x={7} y={9} width={5} height={2.5} rx={1} fill="#BFDBFE" />
+            <rect x={16} y={9} width={5} height={2.5} rx={1} fill="#BFDBFE" />
+          </g>
+        );
+      case 'bike':
+        return (
+          <g fill="none" stroke="#0F766E" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <circle cx={7.5} cy={19} r={4.5} fill="#CCFBF1" />
+            <circle cx={20.5} cy={19} r={4.5} fill="#CCFBF1" />
+            <path d="M7.5 19 L13 12 L18.5 19 M13 12 L11 8.5 M18.5 19 L17 9.5 L19.5 9.5" />
+          </g>
+        );
+    }
+  };
+
+  if (!half) {
+    return (
+      <svg viewBox="0 0 28 28" className={`${dim} shrink-0`} aria-hidden="true">
+        {renderShape()}
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 28 28" className={`${dim} shrink-0`} role="img" aria-label="نصف شکل">
+      <defs>
+        <clipPath id={clipId}>
+          <rect x={0} y={0} width={14} height={28} />
+        </clipPath>
+      </defs>
+      <g opacity={0.18}>{renderShape()}</g>
+      <g clipPath={`url(#${clipId})`}>{renderShape()}</g>
+      <line x1={14} y1={3} x2={14} y2={25} stroke="#64748B" strokeWidth={1.3} strokeDasharray="2 2" />
+    </svg>
+  );
+};
 
 export const StatisticsGame: React.FC<StatisticsGameProps> = ({
   soundEnabled,
   onAddStars,
   onIncrementSolved,
+  onWrongAnswer,
 }) => {
   const [mode, setMode] = useState<Mode>('tally');
   const [score, setScore] = useState<number>(0);
   const [streak, setStreak] = useState<number>(0);
   const [selectedAns, setSelectedAns] = useState<number | string | null>(null);
   const [feedback, setFeedback] = useState<'correct' | 'wrong' | null>(null);
+  const [inspectedBarIdx, setInspectedBarIdx] = useState<number | null>(null);
+  const [countedBundles, setCountedBundles] = useState<number>(0);
+  const timerRef = useRef<number | null>(null);
 
-  // 1. Tally Questions (چوب‌خط)
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearTimer();
+  }, []);
+
   const tallyQuestions = [
     {
       title: 'تعداد میوه‌های خریده شده',
-      tallyVisual: '卌 卌 |||', // 5 + 5 + 3 = 13
-      tallyText: 'دسته‌های ۵ تایی چوب‌خط + ۳ چوب‌خط منفرد',
+      tallyText: '۲ بسته ۵تایی چوب‌خط + ۳ چوب‌خط تکی',
       question: 'تعداد کل چوب‌خط‌ها چقدر است؟',
       correct: 13,
       options: [12, 13, 14, 15],
-      hint: 'هر دسته کامل چوب‌خط برابر با ۵ است. دسته‌ها را ۵تا ۵تا بشمار!'
+      hint: 'هر دسته کامل چوب‌خط برابر با ۵ است. دسته‌ها را ۵تا ۵تا بشمار!',
     },
     {
       title: 'تعداد کتاب‌های مطالعه شده',
-      tallyVisual: '卌 卌 卌 |', // 5 + 5 + 5 + 1 = 16
-      tallyText: '۳ دسته ۵ تایی چوب‌خط + ۱ چوب‌خط منفرد',
+      tallyText: '۳ بسته ۵تایی چوب‌خط + ۱ چوب‌خط تکی',
       question: 'این چوب‌خط نشان‌دهنده چه عددی است؟',
       correct: 16,
       options: [15, 16, 17, 18],
-      hint: '۳ تا دسته ۵ تایی می‌شود ۱۵. ۱ واحد هم اضافه شده است.'
-    }
+      hint: '۳ تا دسته ۵تایی می‌شود ۱۵. ۱ واحد هم اضافه شده است.',
+    },
+    {
+      title: 'تعداد مدادهای رنگی کلاس',
+      tallyText: '۴ بسته ۵تایی چوب‌خط + ۲ چوب‌خط تکی',
+      question: 'مجموع چوب‌خط‌ها کدام عدد است؟',
+      correct: 22,
+      options: [18, 20, 22, 24],
+      hint: '۴ تا دسته ۵تایی می‌شود ۲۰ و ۲ چوب‌خط تکی اضافه می‌شود.',
+    },
+    {
+      title: 'امتیاز تیم سبز در مسابقه',
+      tallyText: '۳ بسته ۵تایی چوب‌خط + ۴ چوب‌خط تکی',
+      question: 'تیم سبز چند امتیاز گرفته است؟',
+      correct: 19,
+      options: [17, 18, 19, 20],
+      hint: '۱۵ + ۴ = ۱۹.',
+    },
+    {
+      title: 'تعداد دانش‌آموزانی که امروز کتاب آوردند',
+      tallyText: '۵ بسته ۵تایی چوب‌خط کامل',
+      question: 'این ۵ دسته چوب‌خط چه عددی را نشان می‌دهند؟',
+      correct: 25,
+      options: [20, 24, 25, 30],
+      hint: 'پنج تا پنج‌تایی بشمار: ۵، ۱۰، ۱۵، ۲۰، ۲۵.',
+    },
   ];
 
-  // 2. Bar Chart Questions (نمودار ستونی)
   const barChartQuestions = [
     {
       title: 'نمودار علاقه دانش‌آموزان به ورزش‌ها',
       maxVal: 10,
       bars: [
-        { name: 'فوتبال', count: 8, color: 'bg-blue-500 border-blue-600', textColor: 'text-blue-200' },
-        { name: 'والیبال', count: 5, color: 'bg-amber-400 border-amber-500', textColor: 'text-amber-200' },
-        { name: 'شنا', count: 7, color: 'bg-cyan-400 border-cyan-500', textColor: 'text-cyan-200' },
-        { name: 'بسکتبال', count: 4, color: 'bg-rose-500 border-rose-600', textColor: 'text-rose-200' }
+        { name: 'فوتبال', count: 8, color: 'bg-[#314563]' },
+        { name: 'والیبال', count: 5, color: 'bg-amber-500' },
+        { name: 'شنا', count: 7, color: 'bg-teal-600' },
+        { name: 'بسکتبال', count: 4, color: 'bg-rose-500' },
       ],
       question: 'کدام ورزش بیشترین طرفدار را دارد و چند نفر هستند؟',
       correct: 'فوتبال - ۸ نفر',
       options: ['فوتبال - ۸ نفر', 'شنا - ۷ نفر', 'والیبال - ۵ نفر', 'بسکتبال - ۴ نفر'],
-      explanation: 'بلندترین ستون مربوط به فوتبال با ارتفاع ۸ واحد است.'
+      explanation: 'بلندترین ستون مربوط به فوتبال با ارتفاع ۸ واحد است.',
     },
     {
-      title: 'نمودار تعداد گل‌های فروخته شده در گل‌فروشی',
+      title: 'نمودار تعداد گل‌های فروخته‌شده در گل‌فروشی',
       maxVal: 16,
       bars: [
-        { name: 'رز', count: 12, color: 'bg-rose-500 border-rose-600', textColor: 'text-rose-200' },
-        { name: 'مریم', count: 9, color: 'bg-emerald-500 border-emerald-600', textColor: 'text-emerald-200' },
-        { name: 'لاله', count: 15, color: 'bg-purple-500 border-purple-600', textColor: 'text-purple-200' }
+        { name: 'رز', count: 12, color: 'bg-rose-500' },
+        { name: 'مریم', count: 9, color: 'bg-emerald-600' },
+        { name: 'لاله', count: 15, color: 'bg-amber-500' },
       ],
-      question: 'تعداد کل گل‌های لاله چند تا از گل‌های مریم بیشتر است؟',
+      question: 'تعداد گل‌های لاله چند تا از گل‌های مریم بیشتر است؟',
       correct: '۶ تا',
       options: ['۳ تا', '۶ تا', '۵ تا', '۹ تا'],
-      explanation: 'لاله ۱۵ تا و مریم ۹ تا است: ۱۵ - ۹ = ۶ تا بیشتر.'
+      explanation: 'لاله ۱۵ تا و مریم ۹ تا است: ۱۵ - ۹ = ۶ تا بیشتر.',
     },
     {
-      title: 'نمودار میوه‌های چیده شده از باغ',
+      title: 'نمودار میوه‌های چیده‌شده از باغ',
       maxVal: 15,
       bars: [
-        { name: 'سیب', count: 10, color: 'bg-red-500 border-red-600', textColor: 'text-red-200' },
-        { name: 'پرتقال', count: 14, color: 'bg-orange-500 border-orange-600', textColor: 'text-orange-200' },
-        { name: 'موز', count: 6, color: 'bg-amber-400 border-amber-500', textColor: 'text-amber-200' },
-        { name: 'انار', count: 12, color: 'bg-pink-600 border-pink-700', textColor: 'text-pink-200' }
+        { name: 'سیب', count: 10, color: 'bg-rose-500' },
+        { name: 'پرتقال', count: 14, color: 'bg-amber-500' },
+        { name: 'موز', count: 6, color: 'bg-emerald-600' },
+        { name: 'انار', count: 12, color: 'bg-[#314563]' },
       ],
-      question: 'کدام میوه کمترین تعداد چیده شده را دارد؟',
+      question: 'کدام میوه کمترین تعداد چیده‌شده را دارد؟',
       correct: 'موز - ۶ تا',
       options: ['سیب - ۱۰ تا', 'پرتقال - ۱۴ تا', 'موز - ۶ تا', 'انار - ۱۲ تا'],
-      explanation: 'کوتاه‌ترین ستون مربوط به موز با ۶ عدد است.'
-    }
+      explanation: 'کوتاه‌ترین ستون مربوط به موز با ۶ عدد است.',
+    },
+    {
+      title: 'نمودار کتاب‌های امانت‌گرفته‌شده در هفته',
+      maxVal: 12,
+      bars: [
+        { name: 'داستان', count: 11, color: 'bg-[#314563]' },
+        { name: 'علمی', count: 6, color: 'bg-teal-600' },
+        { name: 'شعر', count: 4, color: 'bg-amber-500' },
+      ],
+      question: 'مجموع کتاب‌های داستان و شعر چند جلد است؟',
+      correct: '۱۵ جلد',
+      options: ['۱۰ جلد', '۱۳ جلد', '۱۵ جلد', '۲۱ جلد'],
+      explanation: 'داستان ۱۱ جلد و شعر ۴ جلد است: ۱۱ + ۴ = ۱۵ جلد.',
+    },
+    {
+      title: 'نمودار تعداد دانش‌آموزان در کلاس‌های سوم',
+      maxVal: 30,
+      bars: [
+        { name: 'سوم الف', count: 24, color: 'bg-[#314563]' },
+        { name: 'سوم ب', count: 20, color: 'bg-emerald-600' },
+        { name: 'سوم ج', count: 26, color: 'bg-amber-500' },
+      ],
+      question: 'کلاس سوم ج چند دانش‌آموز بیشتر از سوم ب دارد؟',
+      correct: '۶ نفر',
+      options: ['۲ نفر', '۴ نفر', '۶ نفر', '۸ نفر'],
+      explanation: 'سوم ج ۲۶ نفر و سوم ب ۲۰ نفر دارد: ۲۶ - ۲۰ = ۶ نفر بیشتر.',
+    },
   ];
 
-  // 3. Probability Spinner Questions (چرخنده شانس و احتمال)
+  const pictographQuestions: Array<{
+    title: string;
+    kind: PictoKind;
+    unitValue: number;
+    legendText: string;
+    rows: Array<{ label: string; count: number; half: boolean }>;
+    question: string;
+    correct: number;
+    options: number[];
+    explanation: string;
+  }> = [
+    {
+      title: 'نمودار تصویری سیب‌های فروخته‌شده',
+      kind: 'apple',
+      unitValue: 2,
+      legendText: 'راهنمای نمودار: هر شکل کامل نشان‌دهنده ۲ عدد سیب است',
+      rows: [
+        { label: 'شنبه', count: 3, half: false },
+        { label: 'یکشنبه', count: 4, half: true },
+        { label: 'دوشنبه', count: 2, half: false },
+      ],
+      question: 'روز یکشنبه چند عدد سیب فروخته شده است؟',
+      correct: 9,
+      options: [4, 5, 8, 9],
+      explanation: 'روز یکشنبه ۴ سیب کامل (۴ × ۲ = ۸) و نصف یک سیب (۱) داریم: ۸ + ۱ = ۹ عدد سیب.',
+    },
+    {
+      title: 'نمودار تصویری گل‌های باغچه مدرسه',
+      kind: 'flower',
+      unitValue: 5,
+      legendText: 'راهنمای نمودار: هر شکل کامل نشان‌دهنده ۵ شاخه گل است',
+      rows: [
+        { label: 'کلاس اول', count: 2, half: false },
+        { label: 'کلاس دوم', count: 3, half: false },
+        { label: 'کلاس سوم', count: 4, half: false },
+      ],
+      question: 'کلاس سوم چند شاخه گل در باغچه کاشته است؟',
+      correct: 20,
+      options: [4, 9, 15, 20],
+      explanation: 'کلاس سوم ۴ شکل گل دارد و هر شکل ۵ شاخه است: ۴ × ۵ = ۲۰ شاخه گل.',
+    },
+    {
+      title: 'نمودار تصویری کتاب‌های خوانده‌شده در تابستان',
+      kind: 'book',
+      unitValue: 4,
+      legendText: 'راهنمای نمودار: هر شکل کامل نشان‌دهنده ۴ جلد کتاب است',
+      rows: [
+        { label: 'امیر', count: 2, half: false },
+        { label: 'سارا', count: 3, half: false },
+        { label: 'رها', count: 1, half: true },
+      ],
+      question: 'رها در تابستان چند جلد کتاب خوانده است؟',
+      correct: 6,
+      options: [2, 4, 6, 8],
+      explanation: 'یک کتاب کامل (۴) به اضافه نصف کتاب (۲): ۴ + ۲ = ۶ جلد کتاب.',
+    },
+    {
+      title: 'نمودار تصویری تعداد دوچرخه‌ها در پارک',
+      kind: 'bike',
+      unitValue: 3,
+      legendText: 'راهنمای نمودار: هر شکل کامل نشان‌دهنده ۳ دوچرخه است',
+      rows: [
+        { label: 'صبح', count: 2, half: false },
+        { label: 'عصر', count: 5, half: false },
+      ],
+      question: 'عصر چند دوچرخه بیشتر از صبح در پارک بوده است؟',
+      correct: 9,
+      options: [3, 6, 9, 15],
+      explanation: 'عصر ۳ شکل بیشتر از صبح دارد (۵ - ۲ = ۳ شکل). هر شکل ۳ دوچرخه است: ۳ × ۳ = ۹ دوچرخه.',
+    },
+  ];
+
   const probabilityQuestions = [
     {
       title: 'چرخنده شانس دو رنگ',
       slices: [
-        { color: 'قرمز', count: 5, hex: '#ef4444', bg: 'bg-red-500' },
-        { color: 'آبی', count: 1, hex: '#3b82f6', bg: 'bg-blue-500' }
+        { color: 'قرمز', count: 5, hex: '#e11d48', bg: 'bg-rose-600' },
+        { color: 'آبی', count: 1, hex: '#0284c7', bg: 'bg-sky-600' },
       ],
-      question: 'اگر چرخنده شانس را بچرخانیم، شانس ایستادن روی کدام رنگ "بیشتر" است؟',
+      question: 'اگر چرخنده شانس را بچرخانیم، شانس ایستادن روی کدام رنگ «بیشتر» است؟',
       correct: 'قرمز',
       options: ['قرمز', 'آبی', 'هر دو برابرند', 'غیرممکن است'],
-      explanation: 'چون بخش قرمز ۵ قسمت از ۶ قسمت را تشکیل داده، شانس ایستادن روی قرمز بسیار بیشتر است.'
+      explanation: 'چون بخش قرمز ۵ قسمت از ۶ قسمت را تشکیل داده، شانس ایستادن روی قرمز بسیار بیشتر است.',
     },
     {
       title: 'چرخنده شانس ۴ تکه',
       slices: [
-        { color: 'سبز', count: 2, hex: '#10b981', bg: 'bg-emerald-500' },
-        { color: 'زرد', count: 2, hex: '#f59e0b', bg: 'bg-amber-500' }
+        { color: 'سبز', count: 2, hex: '#059669', bg: 'bg-emerald-600' },
+        { color: 'زرد', count: 2, hex: '#f59e0b', bg: 'bg-amber-500' },
       ],
       question: 'احتمال ایستادن چرخنده روی رنگ‌های سبز و زرد چگونه است؟',
       correct: 'برابر است',
       options: ['سبز بیشتر است', 'زرد بیشتر است', 'برابر است', 'غیرممکن است'],
-      explanation: 'چون ۲ بخش سبز و ۲ بخش زرد وجود دارد (تعداد برابر)، احتمال ایستادن روی هر دو یکسان است.'
+      explanation: 'چون ۲ بخش سبز و ۲ بخش زرد وجود دارد (تعداد برابر)، احتمال ایستادن روی هر دو یکسان است.',
     },
     {
       title: 'چرخنده تک رنگ',
-      slices: [
-        { color: 'سبز', count: 4, hex: '#10b981', bg: 'bg-emerald-500' }
-      ],
-      question: 'احتمال ایستادن چرخنده روی رنگ "بنفش" چگونه است؟',
+      slices: [{ color: 'سبز', count: 4, hex: '#059669', bg: 'bg-emerald-600' }],
+      question: 'احتمال ایستادن چرخنده روی رنگ «بنفش» چگونه است؟',
       correct: 'غیرممکن',
       options: ['حتماً', 'احتمال زیاد', 'غیرممکن', 'ممکن'],
-      explanation: 'چون هیچ بخش بنفشی روی چرخنده وجود ندارد، ایستادن روی بنفش کاملاً غیرممکن است!'
-    }
+      explanation: 'چون هیچ بخش بنفشی روی چرخنده وجود ندارد، ایستادن روی بنفش کاملاً غیرممکن است!',
+    },
   ];
 
   const [tallyIdx, setTallyIdx] = useState(0);
   const [chartIdx, setChartIdx] = useState(0);
+  const [pictoIdx, setPictoIdx] = useState(0);
   const [probIdx, setProbIdx] = useState(0);
 
   const currentTally = tallyQuestions[tallyIdx];
   const currentChart = barChartQuestions[chartIdx];
+  const currentPicto = pictographQuestions[pictoIdx];
   const currentProb = probabilityQuestions[probIdx];
+
+  const switchMode = (nextMode: Mode) => {
+    clearTimer();
+    playSound('click', soundEnabled);
+    setMode(nextMode);
+    setFeedback(null);
+    setSelectedAns(null);
+    setInspectedBarIdx(null);
+    setCountedBundles(0);
+  };
 
   const handleAnswer = (ans: number | string) => {
     if (feedback !== null) return;
@@ -141,13 +367,14 @@ export const StatisticsGame: React.FC<StatisticsGameProps> = ({
     let isCorrect = false;
     if (mode === 'tally') isCorrect = Number(ans) === currentTally.correct;
     else if (mode === 'barchart') isCorrect = String(ans) === currentChart.correct;
+    else if (mode === 'pictograph') isCorrect = Number(ans) === currentPicto.correct;
     else isCorrect = String(ans) === currentProb.correct;
 
     if (isCorrect) {
       setFeedback('correct');
       playSound('correct', soundEnabled);
-      setScore(s => s + 10);
-      setStreak(st => st + 1);
+      setScore((s) => s + 10);
+      setStreak((st) => st + 1);
       onAddStars(2);
       onIncrementSolved();
 
@@ -155,24 +382,29 @@ export const StatisticsGame: React.FC<StatisticsGameProps> = ({
         confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
       }
 
-      setTimeout(() => {
+      clearTimer();
+      timerRef.current = window.setTimeout(() => {
         setFeedback(null);
         setSelectedAns(null);
-        if (mode === 'tally') setTallyIdx(prev => (prev + 1) % tallyQuestions.length);
-        else if (mode === 'barchart') setChartIdx(prev => (prev + 1) % barChartQuestions.length);
-        else setProbIdx(prev => (prev + 1) % probabilityQuestions.length);
-      }, 1600);
+        setInspectedBarIdx(null);
+        setCountedBundles(0);
+        if (mode === 'tally') setTallyIdx((prev) => (prev + 1) % tallyQuestions.length);
+        else if (mode === 'barchart') setChartIdx((prev) => (prev + 1) % barChartQuestions.length);
+        else if (mode === 'pictograph') setPictoIdx((prev) => (prev + 1) % pictographQuestions.length);
+        else setProbIdx((prev) => (prev + 1) % probabilityQuestions.length);
+      }, 1550);
     } else {
       setFeedback('wrong');
       playSound('wrong', soundEnabled);
       setStreak(0);
+      onWrongAnswer?.();
       if (mode === 'tally') {
         addMistakeInstant(
           'statistics',
           `${currentTally.title} (${currentTally.tallyText}): ${currentTally.question}`,
-          Number(ans).toLocaleString('fa-IR'),
-          currentTally.correct.toLocaleString('fa-IR'),
-          `${currentTally.hint} (پاسخ درست: ${currentTally.correct.toLocaleString('fa-IR')})`
+          toFa(Number(ans)),
+          toFa(currentTally.correct),
+          `${currentTally.hint} (پاسخ درست: ${toFa(currentTally.correct)})`
         );
       } else if (mode === 'barchart') {
         addMistakeInstant(
@@ -181,6 +413,14 @@ export const StatisticsGame: React.FC<StatisticsGameProps> = ({
           String(ans),
           currentChart.correct,
           currentChart.explanation
+        );
+      } else if (mode === 'pictograph') {
+        addMistakeInstant(
+          'statistics',
+          `${currentPicto.title} (${currentPicto.legendText}): ${currentPicto.question}`,
+          toFa(Number(ans)),
+          toFa(currentPicto.correct),
+          currentPicto.explanation
         );
       } else {
         addMistakeInstant(
@@ -191,32 +431,37 @@ export const StatisticsGame: React.FC<StatisticsGameProps> = ({
           currentProb.explanation
         );
       }
-      setTimeout(() => {
+      clearTimer();
+      timerRef.current = window.setTimeout(() => {
         setFeedback(null);
         setSelectedAns(null);
-      }, 1400);
+      }, 1300);
     }
   };
 
+  const fullBundles = Math.floor(currentTally.correct / 5);
+
   return (
-    <div className="bg-white border-2 border-slate-200 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-md max-w-3xl mx-auto space-y-4 sm:space-y-6 dir-rtl">
+    <div className="clay-card p-4 sm:p-6 max-w-3xl mx-auto space-y-4 sm:space-y-5" dir="rtl">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-100 pb-3 sm:pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200/70 pb-3 sm:pb-4">
         <div>
-          <h3 className="font-black text-slate-800 text-base sm:text-xl flex items-center gap-2">
-            <span>آمار و احتمال (فصل ۷) 📊🎲</span>
+          <h3 className="font-extrabold text-[#26354D] text-base sm:text-xl">
+            آمار و احتمال (فصل ۷)
           </h3>
-          <p className="text-[11px] sm:text-xs text-slate-500">چوب‌خط، رسم و خواندن نمودار ستونی و چرخنده احتمال</p>
+          <p className="text-[11px] sm:text-xs text-[#64748B] font-medium">
+            چوب‌خط، نمودار ستونی، نمودار تصویری و چرخنده احتمال
+          </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 bg-amber-100 text-amber-900 border border-amber-300 font-bold px-2.5 py-1 rounded-xl text-xs sm:text-sm">
+          <div className="flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200 font-bold px-2.5 py-1 rounded-xl text-xs sm:text-sm tabular-nums">
             <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600" />
-            <span>امتیاز: {score}</span>
+            <span>امتیاز: {toFa(score)}</span>
           </div>
-          <div className="flex items-center gap-1 bg-orange-100 text-orange-900 border border-orange-300 font-bold px-2.5 py-1 rounded-xl text-xs sm:text-sm">
+          <div className="flex items-center gap-1 bg-orange-50 text-orange-900 border border-orange-200 font-bold px-2.5 py-1 rounded-xl text-xs sm:text-sm tabular-nums">
             <Flame className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-orange-600 fill-orange-500" />
-            <span>پیاپی: {streak}</span>
+            <span>پیاپی: {toFa(streak)}</span>
           </div>
         </div>
       </div>
@@ -224,99 +469,115 @@ export const StatisticsGame: React.FC<StatisticsGameProps> = ({
       {/* Mode Tabs */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
         <button
-          onClick={() => {
-            playSound('click', soundEnabled);
-            setMode('tally');
-            setFeedback(null);
-            setSelectedAns(null);
-          }}
-          className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer min-h-[38px] ${
-            mode === 'tally'
-              ? 'bg-purple-600 text-white border-2 border-purple-700 shadow-xs'
-              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          type="button"
+          onClick={() => switchMode('tally')}
+          className={`px-3 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer min-h-[38px] flex items-center gap-1.5 ${
+            mode === 'tally' ? 'clay-btn-primary' : 'clay-soft text-[#526582] hover:text-[#26354D]'
           }`}
         >
-          ۱. شمارش با چوب‌خط 🧮
+          <Hash className="w-3.5 h-3.5" />
+          <span>۱. چوب‌خط</span>
         </button>
 
         <button
-          onClick={() => {
-            playSound('click', soundEnabled);
-            setMode('barchart');
-            setFeedback(null);
-            setSelectedAns(null);
-          }}
-          className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer min-h-[38px] ${
-            mode === 'barchart'
-              ? 'bg-indigo-600 text-white border-2 border-indigo-700 shadow-xs'
-              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          type="button"
+          onClick={() => switchMode('barchart')}
+          className={`px-3 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer min-h-[38px] flex items-center gap-1.5 ${
+            mode === 'barchart' ? 'clay-btn-primary' : 'clay-soft text-[#526582] hover:text-[#26354D]'
           }`}
         >
-          ۲. نمودار ستونی 📊
+          <BarChart2 className="w-3.5 h-3.5" />
+          <span>۲. نمودار ستونی</span>
         </button>
 
         <button
-          onClick={() => {
-            playSound('click', soundEnabled);
-            setMode('probability');
-            setFeedback(null);
-            setSelectedAns(null);
-          }}
-          className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer min-h-[38px] ${
-            mode === 'probability'
-              ? 'bg-amber-600 text-white border-2 border-amber-700 shadow-xs'
-              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          type="button"
+          onClick={() => switchMode('pictograph')}
+          className={`px-3 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer min-h-[38px] flex items-center gap-1.5 ${
+            mode === 'pictograph' ? 'clay-btn-primary' : 'clay-soft text-[#526582] hover:text-[#26354D]'
           }`}
         >
-          ۳. چرخنده شانس و احتمال 🎲
+          <ImageIcon className="w-3.5 h-3.5" />
+          <span>۳. نمودار تصویری</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => switchMode('probability')}
+          className={`px-3 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer min-h-[38px] flex items-center gap-1.5 ${
+            mode === 'probability' ? 'clay-btn-primary' : 'clay-soft text-[#526582] hover:text-[#26354D]'
+          }`}
+        >
+          <Disc className="w-3.5 h-3.5" />
+          <span>۴. چرخنده احتمال</span>
         </button>
       </div>
 
       {/* MODE 1: Tally */}
       {mode === 'tally' && (
-        <div className="space-y-4">
-          <div className="bg-gradient-to-tr from-purple-600 via-violet-600 to-indigo-600 rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-white text-center shadow-md space-y-4">
-            <h4 className="text-sm sm:text-base font-bold text-amber-200">{currentTally.title}</h4>
+        <div className="space-y-4 animate-fade-in">
+          <div className="clay-inset p-4 sm:p-6 text-center space-y-4">
+            <h4 className="text-sm sm:text-base font-extrabold text-[#26354D]">{currentTally.title}</h4>
 
-            {/* Tally Visual Display */}
-            <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 max-w-sm mx-auto border border-white/30 space-y-2">
-              <div className="text-3xl sm:text-5xl font-black tracking-widest text-yellow-300">
-                {currentTally.tallyVisual}
+            <div className="clay-soft p-4 max-w-sm mx-auto space-y-3">
+              <div className="flex justify-center py-1">
+                <TallyVisual count={currentTally.correct} strokeColor="#26354D" slashColor="#DC2626" size="lg" />
               </div>
-              <div className="text-xs text-purple-200 font-medium">{currentTally.tallyText}</div>
+              <div className="text-xs text-[#526582] font-bold">{currentTally.tallyText}</div>
+
+              {/* Interactive 5-bundle skip counter */}
+              <div className="pt-2 border-t border-amber-200/70 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('pop', soundEnabled);
+                    setCountedBundles((c) => (c >= fullBundles ? 0 : c + 1));
+                  }}
+                  className="clay-btn-warm px-3 py-1 rounded-xl text-[11px] font-extrabold cursor-pointer"
+                >
+                  {countedBundles >= fullBundles
+                    ? 'شمارش دوباره بسته‌های ۵تایی'
+                    : `شمارش بسته بعدی (+۵)`}
+                </button>
+                {countedBundles > 0 && (
+                  <span className="text-xs font-extrabold text-amber-900 bg-amber-100 border border-amber-200 px-2.5 py-1 rounded-xl tabular-nums">
+                    {toFa(countedBundles)} بسته = {toFa(countedBundles * 5)}
+                  </span>
+                )}
+              </div>
             </div>
 
-            <p className="text-xs sm:text-sm font-bold text-white bg-black/20 p-2 rounded-xl border border-white/20">
+            <p className="text-xs sm:text-sm font-extrabold text-[#26354D] bg-white/85 px-3.5 py-2.5 rounded-xl border border-amber-200/70">
               {currentTally.question}
             </p>
           </div>
 
-          {/* Options */}
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             {currentTally.options.map((opt, idx) => {
               const isSelected = selectedAns === opt;
-              let btnClass = 'bg-slate-50 hover:bg-purple-100 text-slate-800 border-2 border-slate-200';
+              let btnClass = 'clay-soft hover:bg-white text-[#26354D]';
               if (isSelected && feedback === 'correct') {
-                btnClass = 'bg-emerald-500 text-white border-2 border-emerald-600 animate-bounce';
+                btnClass = 'bg-emerald-600 text-white border border-emerald-700';
               } else if (isSelected && feedback === 'wrong') {
-                btnClass = 'bg-rose-500 text-white border-2 border-rose-600 animate-shake';
+                btnClass = 'bg-rose-600 text-white border border-rose-700 animate-shake';
               }
 
               return (
                 <button
+                  type="button"
                   key={idx}
                   onClick={() => handleAnswer(opt)}
                   disabled={feedback !== null}
-                  className={`py-3 sm:py-4 px-4 rounded-2xl font-black text-lg sm:text-2xl transition-all cursor-pointer shadow-xs min-h-[50px] ${btnClass}`}
+                  className={`py-3 sm:py-4 px-4 rounded-2xl font-extrabold text-lg sm:text-2xl transition-all cursor-pointer min-h-[50px] tabular-nums ${btnClass}`}
                 >
-                  {opt.toLocaleString('fa-IR')}
+                  {toFa(opt)}
                 </button>
               );
             })}
           </div>
 
           {feedback === 'correct' && (
-            <div className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3 text-center text-xs sm:text-sm font-bold text-emerald-800 flex items-center justify-center gap-2">
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-center text-xs sm:text-sm font-bold text-emerald-900 flex items-center justify-center gap-2 animate-scale-in">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
               <span>آفرین! تعداد چوب‌خط‌ها درست محاسبه شد.</span>
             </div>
@@ -326,54 +587,74 @@ export const StatisticsGame: React.FC<StatisticsGameProps> = ({
 
       {/* MODE 2: Bar Chart */}
       {mode === 'barchart' && (
-        <div className="space-y-4">
-          <div className="bg-gradient-to-tr from-indigo-700 via-blue-700 to-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-white text-center shadow-lg space-y-4">
-            <h4 className="text-sm sm:text-base font-black text-amber-300">{currentChart.title}</h4>
+        <div className="space-y-4 animate-fade-in">
+          <div className="clay-inset p-4 sm:p-6 text-center space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-sm sm:text-base font-extrabold text-[#26354D]">{currentChart.title}</h4>
+              <span className="text-[11px] font-bold text-[#526582]">
+                روی هر ستون بزن تا خط‌کش مقدارش را ببینی
+              </span>
+            </div>
 
-            {/* Visual Bar Chart Box */}
-            <div className="bg-slate-900/60 backdrop-blur-md rounded-2xl p-3 sm:p-5 max-w-lg mx-auto border border-white/20 shadow-inner space-y-2">
-              
-              {/* Y-Axis Grid + Bars Area */}
-              <div className="relative h-48 sm:h-56 flex items-end justify-between px-2 sm:px-6 pt-6 pb-2 border-b-2 border-white/40">
-                {/* Horizontal Grid lines */}
-                <div className="absolute inset-x-0 top-0 border-b border-white/10 text-[10px] text-slate-400 text-left pl-1">
-                  {currentChart.maxVal.toLocaleString('fa-IR')}
-                </div>
-                <div className="absolute inset-x-0 top-1/4 border-b border-white/10 text-[10px] text-slate-400 text-left pl-1">
-                  {Math.round(currentChart.maxVal * 0.75).toLocaleString('fa-IR')}
-                </div>
-                <div className="absolute inset-x-0 top-2/4 border-b border-white/10 text-[10px] text-slate-400 text-left pl-1">
-                  {Math.round(currentChart.maxVal * 0.5).toLocaleString('fa-IR')}
-                </div>
-                <div className="absolute inset-x-0 top-3/4 border-b border-white/10 text-[10px] text-slate-400 text-left pl-1">
-                  {Math.round(currentChart.maxVal * 0.25).toLocaleString('fa-IR')}
-                </div>
+            <div className="clay-soft p-3 sm:p-5 max-w-lg mx-auto space-y-2">
+              <div className="relative h-48 sm:h-56 flex items-end justify-between px-3 sm:px-6 pt-6 pb-2 border-b-2 border-[#26354D]/30">
+                {[1, 0.75, 0.5, 0.25].map((ratio, rIdx) => (
+                  <div
+                    key={rIdx}
+                    style={{ top: `${(1 - ratio) * 100}%` }}
+                    className="absolute inset-x-0 border-b border-dashed border-amber-300/60 text-[10px] font-bold text-[#64748B] text-left pl-1 tabular-nums pointer-events-none"
+                  >
+                    {toFa(Math.round(currentChart.maxVal * ratio))}
+                  </div>
+                ))}
 
-                {/* Bars */}
+                {/* Interactive dashed ruler line for inspected bar */}
+                {inspectedBarIdx !== null && (
+                  <div
+                    style={{
+                      bottom: `${Math.min(100, Math.max(8, (currentChart.bars[inspectedBarIdx].count / currentChart.maxVal) * 100))}%`,
+                    }}
+                    className="absolute inset-x-0 border-b-2 border-dashed border-amber-600 pointer-events-none z-20"
+                  />
+                )}
+
                 {currentChart.bars.map((bar, idx) => {
                   const heightPercent = Math.min(100, Math.max(8, (bar.count / currentChart.maxVal) * 100));
+                  const isInspected = inspectedBarIdx === idx;
                   return (
-                    <div key={idx} className="flex flex-col items-center h-full justify-end flex-1 max-w-[80px] px-1 relative z-10 group">
-                      {/* Count Badge at top of bar */}
-                      <span className="text-xs sm:text-sm font-black text-amber-300 bg-black/50 px-2 py-0.5 rounded-md border border-white/20 mb-1 shadow-sm">
-                        {bar.count.toLocaleString('fa-IR')}
+                    <button
+                      type="button"
+                      key={idx}
+                      onClick={() => {
+                        playSound('pop', soundEnabled);
+                        setInspectedBarIdx((prev) => (prev === idx ? null : idx));
+                      }}
+                      className="flex flex-col items-center h-full justify-end flex-1 max-w-[82px] px-1 relative z-10 cursor-pointer group"
+                    >
+                      <span
+                        className={`text-xs sm:text-sm font-extrabold px-2 py-0.5 rounded-lg mb-1 tabular-nums transition-all ${
+                          isInspected
+                            ? 'clay-btn-warm scale-110'
+                            : 'bg-[#F4ECE0] text-[#26354D] border border-amber-200'
+                        }`}
+                      >
+                        {toFa(bar.count)}
                       </span>
-                      
-                      {/* The Bar Element */}
                       <div
                         style={{ height: `${heightPercent}%` }}
-                        className={`w-full rounded-t-xl border-t-2 border-x-2 transition-all duration-700 shadow-lg ${bar.color} group-hover:brightness-110`}
-                      ></div>
-                    </div>
+                        className={`w-full rounded-t-xl transition-all duration-500 shadow-sm ${bar.color} ${
+                          isInspected ? 'ring-2 ring-amber-400 ring-offset-2' : 'group-hover:opacity-90'
+                        }`}
+                      />
+                    </button>
                   );
                 })}
               </div>
 
-              {/* X-Axis Labels */}
-              <div className="flex justify-between px-2 sm:px-6 pt-1">
+              <div className="flex justify-between px-3 sm:px-6 pt-1">
                 {currentChart.bars.map((bar, idx) => (
-                  <div key={idx} className="flex-1 max-w-[80px] text-center px-0.5">
-                    <span className="text-xs sm:text-sm font-bold text-slate-200 block truncate">
+                  <div key={idx} className="flex-1 max-w-[82px] text-center px-0.5">
+                    <span className="text-xs sm:text-sm font-extrabold text-[#26354D] block truncate">
                       {bar.name}
                     </span>
                   </div>
@@ -381,28 +662,28 @@ export const StatisticsGame: React.FC<StatisticsGameProps> = ({
               </div>
             </div>
 
-            <p className="text-xs sm:text-sm font-bold text-white bg-black/30 p-2.5 rounded-xl border border-white/20 shadow-sm">
+            <p className="text-xs sm:text-sm font-extrabold text-[#26354D] bg-white/85 px-3.5 py-2.5 rounded-xl border border-amber-200/70">
               {currentChart.question}
             </p>
           </div>
 
-          {/* Options */}
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             {currentChart.options.map((opt, idx) => {
               const isSelected = selectedAns === opt;
-              let btnClass = 'bg-slate-50 hover:bg-indigo-100 text-slate-800 border-2 border-slate-200';
+              let btnClass = 'clay-soft hover:bg-white text-[#26354D]';
               if (isSelected && feedback === 'correct') {
-                btnClass = 'bg-emerald-500 text-white border-2 border-emerald-600 animate-bounce';
+                btnClass = 'bg-emerald-600 text-white border border-emerald-700';
               } else if (isSelected && feedback === 'wrong') {
-                btnClass = 'bg-rose-500 text-white border-2 border-rose-600 animate-shake';
+                btnClass = 'bg-rose-600 text-white border border-rose-700 animate-shake';
               }
 
               return (
                 <button
+                  type="button"
                   key={idx}
                   onClick={() => handleAnswer(opt)}
                   disabled={feedback !== null}
-                  className={`py-3 sm:py-4 px-3 rounded-2xl font-black text-sm sm:text-base transition-all cursor-pointer shadow-xs min-h-[50px] ${btnClass}`}
+                  className={`py-3 sm:py-4 px-3 rounded-2xl font-extrabold text-sm sm:text-base transition-all cursor-pointer min-h-[50px] ${btnClass}`}
                 >
                   {opt}
                 </button>
@@ -411,7 +692,7 @@ export const StatisticsGame: React.FC<StatisticsGameProps> = ({
           </div>
 
           {feedback === 'correct' && (
-            <div className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3 text-center text-xs sm:text-sm font-bold text-emerald-800 flex items-center justify-center gap-2">
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-center text-xs sm:text-sm font-bold text-emerald-900 flex items-center justify-center gap-2 animate-scale-in">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
               <span>پاسخ صحیح است! {currentChart.explanation}</span>
             </div>
@@ -419,78 +700,148 @@ export const StatisticsGame: React.FC<StatisticsGameProps> = ({
         </div>
       )}
 
-      {/* MODE 3: Probability Spinner */}
+      {/* MODE 3: Pictograph */}
+      {mode === 'pictograph' && (
+        <div className="space-y-4 animate-fade-in">
+          <div className="clay-inset p-4 sm:p-6 text-center space-y-4">
+            <h4 className="text-sm sm:text-base font-extrabold text-[#26354D]">{currentPicto.title}</h4>
+
+            <div className="inline-flex items-center gap-2 bg-amber-50 border border-amber-200 px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-amber-950">
+              <PictographSymbol kind={currentPicto.kind} size="sm" />
+              <span>{currentPicto.legendText}</span>
+            </div>
+
+            <div className="clay-soft p-3 sm:p-4 max-w-lg mx-auto space-y-2.5 text-right">
+              {currentPicto.rows.map((row, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center justify-between gap-3 bg-[#FBF6EC] border border-amber-200/70 rounded-xl px-3 py-2"
+                >
+                  <span className="text-xs sm:text-sm font-extrabold text-[#26354D] min-w-[78px]">
+                    {row.label}
+                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap justify-start flex-1">
+                    {Array.from({ length: row.count }).map((_, i) => (
+                      <PictographSymbol key={i} kind={currentPicto.kind} />
+                    ))}
+                    {row.half && <PictographSymbol kind={currentPicto.kind} half />}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <p className="text-xs sm:text-sm font-extrabold text-[#26354D] bg-white/85 px-3.5 py-2.5 rounded-xl border border-amber-200/70">
+              {currentPicto.question}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+            {currentPicto.options.map((opt, idx) => {
+              const isSelected = selectedAns === opt;
+              let btnClass = 'clay-soft hover:bg-white text-[#26354D]';
+              if (isSelected && feedback === 'correct') {
+                btnClass = 'bg-emerald-600 text-white border border-emerald-700';
+              } else if (isSelected && feedback === 'wrong') {
+                btnClass = 'bg-rose-600 text-white border border-rose-700 animate-shake';
+              }
+
+              return (
+                <button
+                  type="button"
+                  key={idx}
+                  onClick={() => handleAnswer(opt)}
+                  disabled={feedback !== null}
+                  className={`py-3 sm:py-4 px-4 rounded-2xl font-extrabold text-lg sm:text-2xl transition-all cursor-pointer min-h-[50px] tabular-nums ${btnClass}`}
+                >
+                  {toFa(opt)}
+                </button>
+              );
+            })}
+          </div>
+
+          {feedback === 'correct' && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-center text-xs sm:text-sm font-bold text-emerald-900 flex items-center justify-center gap-2 animate-scale-in">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+              <span>آفرین! {currentPicto.explanation}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* MODE 4: Probability Spinner */}
       {mode === 'probability' && (() => {
         const totalCount = currentProb.slices.reduce((acc, s) => acc + s.count, 0) || 1;
         let currentDeg = 0;
-        const gradientStops = currentProb.slices.map(s => {
-          const startDeg = currentDeg;
-          const sliceDeg = (s.count / totalCount) * 360;
-          currentDeg += sliceDeg;
-          return `${s.hex} ${startDeg}deg ${currentDeg}deg`;
-        }).join(', ');
+        const gradientStops = currentProb.slices
+          .map((s) => {
+            const startDeg = currentDeg;
+            const sliceDeg = (s.count / totalCount) * 360;
+            currentDeg += sliceDeg;
+            return `${s.hex} ${startDeg}deg ${currentDeg}deg`;
+          })
+          .join(', ');
         const conicBg = `conic-gradient(${gradientStops})`;
 
         return (
-          <div className="space-y-4">
-            <div className="bg-gradient-to-tr from-amber-600 via-orange-600 to-rose-600 rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-white text-center shadow-lg space-y-4">
-              <span className="text-xs sm:text-sm font-black bg-white/20 px-3 py-1 rounded-full border border-white/30">
+          <div className="space-y-4 animate-fade-in">
+            <div className="clay-inset p-4 sm:p-6 text-center space-y-4">
+              <span className="text-xs sm:text-sm font-extrabold text-[#26354D] bg-white/80 px-3.5 py-1 rounded-full border border-amber-200/70 inline-block">
                 {currentProb.title}
               </span>
 
-              {/* Spinner Graphic */}
-              <div className="bg-slate-900/60 backdrop-blur-md rounded-2xl p-4 max-w-sm mx-auto border border-white/20 space-y-3">
+              <div className="clay-soft p-4 max-w-sm mx-auto space-y-3">
                 <div className="relative w-32 h-32 sm:w-40 sm:h-40 mx-auto">
-                  {/* Pointer arrow at top */}
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-20 text-amber-300 font-black text-xl drop-shadow-md">
+                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-20 text-[#26354D] font-extrabold text-lg">
                     ▼
                   </div>
 
-                  {/* The Wheel Circle */}
                   <div
                     style={{ background: conicBg }}
-                    className="w-full h-full rounded-full border-4 border-amber-300 shadow-xl relative overflow-hidden flex items-center justify-center"
+                    className="w-full h-full rounded-full border-4 border-[#FBF6EC] shadow-md relative overflow-hidden flex items-center justify-center ring-2 ring-amber-300/70"
                   >
-                    {/* Center Pin */}
-                    <div className="w-8 h-8 rounded-full bg-white border-2 border-slate-700 shadow-md z-10 flex items-center justify-center font-bold text-slate-800 text-xs">
+                    <div className="w-8 h-8 rounded-full bg-white border-2 border-[#26354D] shadow-sm z-10 flex items-center justify-center font-bold text-amber-600 text-xs">
                       ★
                     </div>
                   </div>
                 </div>
 
-                {/* Legend */}
                 <div className="flex flex-wrap justify-center gap-2 pt-1">
                   {currentProb.slices.map((sp, idx) => (
-                    <div key={idx} className="flex items-center gap-1.5 bg-black/40 px-2.5 py-1 rounded-lg border border-white/10 text-xs font-bold text-white">
-                      <span className={`w-3 h-3 rounded-full ${sp.bg}`}></span>
-                      <span>{sp.color}: {sp.count.toLocaleString('fa-IR')} بخش</span>
+                    <div
+                      key={idx}
+                      className="flex items-center gap-1.5 bg-[#FBF6EC] px-2.5 py-1 rounded-lg border border-amber-200/70 text-xs font-bold text-[#26354D] tabular-nums"
+                    >
+                      <span className={`w-3 h-3 rounded-full ${sp.bg}`} />
+                      <span>
+                        {sp.color}: {toFa(sp.count)} بخش
+                      </span>
                     </div>
                   ))}
                 </div>
               </div>
 
-              <p className="text-xs sm:text-sm font-bold text-white bg-black/30 p-2.5 rounded-xl border border-white/20 shadow-sm">
+              <p className="text-xs sm:text-sm font-extrabold text-[#26354D] bg-white/85 px-3.5 py-2.5 rounded-xl border border-amber-200/70">
                 {currentProb.question}
               </p>
             </div>
 
-            {/* Options */}
             <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
               {currentProb.options.map((opt, idx) => {
                 const isSelected = selectedAns === opt;
-                let btnClass = 'bg-slate-50 hover:bg-amber-100 text-slate-800 border-2 border-slate-200';
+                let btnClass = 'clay-soft hover:bg-white text-[#26354D]';
                 if (isSelected && feedback === 'correct') {
-                  btnClass = 'bg-emerald-500 text-white border-2 border-emerald-600 animate-bounce';
+                  btnClass = 'bg-emerald-600 text-white border border-emerald-700';
                 } else if (isSelected && feedback === 'wrong') {
-                  btnClass = 'bg-rose-500 text-white border-2 border-rose-600 animate-shake';
+                  btnClass = 'bg-rose-600 text-white border border-rose-700 animate-shake';
                 }
 
                 return (
                   <button
+                    type="button"
                     key={idx}
                     onClick={() => handleAnswer(opt)}
                     disabled={feedback !== null}
-                    className={`py-3 sm:py-4 px-4 rounded-2xl font-black text-base sm:text-xl transition-all cursor-pointer shadow-xs min-h-[50px] ${btnClass}`}
+                    className={`py-3 sm:py-4 px-4 rounded-2xl font-extrabold text-base sm:text-xl transition-all cursor-pointer min-h-[50px] ${btnClass}`}
                   >
                     {opt}
                   </button>
@@ -499,7 +850,7 @@ export const StatisticsGame: React.FC<StatisticsGameProps> = ({
             </div>
 
             {feedback === 'correct' && (
-              <div className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3 text-center text-xs sm:text-sm font-bold text-emerald-800 flex items-center justify-center gap-2">
+              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-center text-xs sm:text-sm font-bold text-emerald-900 flex items-center justify-center gap-2 animate-scale-in">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 <span>درست پاسخ دادی! {currentProb.explanation}</span>
               </div>

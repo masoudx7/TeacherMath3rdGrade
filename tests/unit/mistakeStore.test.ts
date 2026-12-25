@@ -87,7 +87,7 @@ describe('mistakeTracker — Instant Client Recording', () => {
     addMistakeInstant('multiplication_division', '۶ × ۷ = ؟', '۴۰', '۴۲');
     addMistakeInstant('multiplication_division', '۶ × ۷ = ؟', '۴۸', '۴۲');
 
-    const raw = storage.get('math_tutor_user_mistakes_v1');
+    const raw = storage.get('math_tutor_user_mistakes_v1:guest');
     expect(raw).toBeTruthy();
     const parsed = JSON.parse(raw!);
     expect(parsed).toHaveLength(1);

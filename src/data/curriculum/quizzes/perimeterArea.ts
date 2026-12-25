@@ -5,6 +5,7 @@ export const perimeterAreaQuizzes: QuizQuestion[] = [
   {
     id: 'pa_e1',
     chapterId: 'perimeter_area',
+    subTopic: 'perimeter',
     difficulty: 'easy',
     question: 'محیط یعنی اندازه ............. یک شکل و مساحت یعنی اندازه ............. آن شکل.',
     options: ['سطح داخل - دور تا دور', 'دور تا دور - سطح داخل', 'خط تقارن - گوشه‌ها', 'قطرها - اضلاع'],
@@ -15,6 +16,7 @@ export const perimeterAreaQuizzes: QuizQuestion[] = [
   {
     id: 'pa_e2',
     chapterId: 'perimeter_area',
+    subTopic: 'perimeter',
     difficulty: 'easy',
     question: 'محیط یک مثلث متساوی‌الاضلاع به ضلع ۶ سانتی‌متر چند سانتی‌متر است؟',
     options: ['۱۲', '۱۶', '۱۸', '۲۴'],
@@ -25,6 +27,7 @@ export const perimeterAreaQuizzes: QuizQuestion[] = [
   {
     id: 'pa_e3',
     chapterId: 'perimeter_area',
+    subTopic: 'perimeter',
     difficulty: 'easy',
     question: 'محیط مربعی به ضلع ۵ سانتی‌متر چند سانتی‌متر است؟',
     options: ['۱۰ سانتی‌متر', '۱۵ سانتی‌متر', '۲۰ سانتی‌متر', '۲۵ سانتی‌متر'],
@@ -35,6 +38,7 @@ export const perimeterAreaQuizzes: QuizQuestion[] = [
   {
     id: 'pa_e4',
     chapterId: 'perimeter_area',
+    subTopic: 'area',
     difficulty: 'easy',
     question: 'مستطیلی در صفحه شطرنجی از ۳ ردیف ۴ تایی مربع واحد تشکیل شده است. مساحت آن چند مربع است؟',
     options: ['۷ مربع', '۱۰ مربع', '۱۲ مربع', '۱۴ مربع'],
@@ -45,6 +49,7 @@ export const perimeterAreaQuizzes: QuizQuestion[] = [
   {
     id: 'pa_e5',
     chapterId: 'perimeter_area',
+    subTopic: 'perimeter',
     difficulty: 'easy',
     question: 'محیط مستطیلی با طول ۷ سانتی‌متر و عرض ۳ سانتی‌متر با جمع کردن اضلاع کدام است؟',
     options: ['۱۰ سانتی‌متر', '۱۴ سانتی‌متر', '۲۰ سانتی‌متر', '۲۱ سانتی‌متر'],
@@ -57,16 +62,18 @@ export const perimeterAreaQuizzes: QuizQuestion[] = [
   {
     id: 'pa_m1',
     chapterId: 'perimeter_area',
+    subTopic: 'perimeter',
     difficulty: 'medium',
-    question: 'فرمول استاندارد محاسبه محیط مستطیل کدام است؟',
+    question: 'کدام عبارت برای محاسبه محیط مستطیل درست است؟',
     options: ['طول × عرض', '(طول + عرض) × ۲', 'یک ضلع × خودش', 'یک ضلع × ۴'],
     correctAnswerIndex: 1,
-    explanation: 'محیط مستطیل = (طول + عرض) × ۲.',
+    explanation: 'محیط مستطیل یعنی جمع طول هر چهار ضلع (طول + عرض + طول + عرض) که به شکل خلاصه می‌شود: (طول + عرض) × ۲.',
     hint: 'طول و عرض را جمع کن و جواب را دو برابر کن.'
   },
   {
     id: 'pa_m2',
     chapterId: 'perimeter_area',
+    subTopic: 'area',
     difficulty: 'medium',
     question: 'مساحت مستطیلی به طول ۸ متر و عرض ۴ متر چند متر مربع است؟',
     options: ['۲۴ متر مربع', '۲۸ متر مربع', '۳۲ متر مربع', '۶۴ متر مربع'],
@@ -77,6 +84,7 @@ export const perimeterAreaQuizzes: QuizQuestion[] = [
   {
     id: 'pa_m3',
     chapterId: 'perimeter_area',
+    subTopic: 'area',
     difficulty: 'medium',
     question: 'مساحت مربعی به ضلع ۶ سانتی‌متر چند سانتی‌متر مربع است؟',
     options: ['۲۴ سانتی‌متر مربع', '۳۰ سانتی‌متر مربع', '۳۶ سانتی‌متر مربع', '۱۲ سانتی‌متر مربع'],
@@ -87,6 +95,7 @@ export const perimeterAreaQuizzes: QuizQuestion[] = [
   {
     id: 'pa_m4',
     chapterId: 'perimeter_area',
+    subTopic: 'perimeter',
     difficulty: 'medium',
     question: 'باغچه‌ای به شکل مربع با ضلع ۹ متر داریم. برای حصارکشی با سیم‌خاردار به دور این باغچه، به چند متر سیم نیاز داریم؟',
     options: ['۱۸ متر', '۲۷ متر', '۳۶ متر', '۸۱ متر'],
@@ -97,6 +106,7 @@ export const perimeterAreaQuizzes: QuizQuestion[] = [
   {
     id: 'pa_m5',
     chapterId: 'perimeter_area',
+    subTopic: 'perimeter',
     difficulty: 'medium',
     question: 'اگر محیط یک مربع ۲۸ سانتی‌متر باشد، طول هر ضلع آن چند سانتی‌متر است؟',
     options: ['۶ سانتی‌متر', '۷ سانتی‌متر', '۸ سانتی‌متر', '۱۴ سانتی‌متر'],
@@ -109,6 +119,7 @@ export const perimeterAreaQuizzes: QuizQuestion[] = [
   {
     id: 'pa_h1',
     chapterId: 'perimeter_area',
+    subTopic: 'area',
     difficulty: 'hard',
     question: 'یک شکل پلکانی در صفحه شطرنجی از یک مستطیل ۴×۲ و یک مربع ۲×۲ متصل به آن تشکیل شده است. مساحت کل شکل چند مربع واحد است؟',
     options: ['۱۰', '۱۲', '۱۴', '۱۶'],
@@ -119,6 +130,7 @@ export const perimeterAreaQuizzes: QuizQuestion[] = [
   {
     id: 'pa_h2',
     chapterId: 'perimeter_area',
+    subTopic: 'area',
     difficulty: 'hard',
     question: 'دو مستطیل محیط مساوی ۲۰ سانتی‌متر دارند. اولی با اضلاع ۹ و ۱ سانتی‌متر و دومی با اضلاع ۶ و ۴ سانتی‌متر. مساحت کدام بیشتر است؟',
     options: ['مستطیل اولی (۹ و ۱)', 'مستطیل دومی (۶ و ۴)', 'مساحت هر دو برابر است', 'محیط مساوی یعنی مساحت مساوی'],
@@ -129,6 +141,7 @@ export const perimeterAreaQuizzes: QuizQuestion[] = [
   {
     id: 'pa_h3',
     chapterId: 'perimeter_area',
+    subTopic: 'perimeter',
     difficulty: 'hard',
     question: 'محیط مستطیلی ۲۴ سانتی‌متر و طول آن ۸ سانتی‌متر است. عرض این مستطیل چند سانتی‌متر است؟',
     options: ['۳ سانتی‌متر', '۴ سانتی‌متر', '۵ سانتی‌متر', '۶ سانتی‌متر'],
@@ -139,21 +152,67 @@ export const perimeterAreaQuizzes: QuizQuestion[] = [
   {
     id: 'pa_h4',
     chapterId: 'perimeter_area',
+    subTopic: 'measurement_units',
     difficulty: 'hard',
-    question: 'کف اتاقی به طول ۵ متر و عرض ۳ متر را می‌خواهیم موکت کنیم. اگر قیمت هر متر مربع موکت ۴۰،۰۰۰ تومان باشد، کل هزینه چقدر می‌شود؟',
-    options: ['۱۵۰،۰۰۰ تومان', '۳۰۰،۰۰۰ تومان', '۶۰۰،۰۰۰ تومان', '۸۰۰،۰۰۰ تومان'],
+    question: 'یک روبان به طول ۲ متر و ۴۰ سانتی‌متر داریم. طول کل این روبان چند میلی‌متر است؟',
+    options: ['۲۴۰ میلی‌متر', '۲٬۰۰۰ میلی‌متر', '۲٬۴۰۰ میلی‌متر', '۲۴٬۰۰۰ میلی‌متر'],
     correctAnswerIndex: 2,
-    explanation: 'مساحت کف اتاق = ۵ × ۳ = ۱۵ متر مربع. کل هزینه = ۱۵ × ۴۰،۰۰۰ = ۶۰۰،۰۰۰ تومان.',
-    hint: 'اول مساحت کف اتاق (طول × عرض) را پیدا کن، بعد آن را در قیمت هر متر مربع ضرب کن.'
+    explanation: 'هر متر ۱۰۰ سانتی‌متر است، پس ۲ متر و ۴۰ سانتی‌متر برابر ۲۴۰ سانتی‌متر می‌شود. چون هر سانتی‌متر ۱۰ میلی‌متر است، برای تبدیل به میلی‌متر یک صفر جلوی ۲۴۰ می‌گذاریم: ۲٬۴۰۰ میلی‌متر.',
+    hint: 'اول همه را به سانتی‌متر تبدیل کن (۲۰۰ + ۴۰ = ۲۴۰)، بعد برای تبدیل به میلی‌متر یک صفر جلویش بگذار!'
   },
   {
     id: 'pa_h5',
     chapterId: 'perimeter_area',
+    subTopic: 'area',
     difficulty: 'hard',
     question: 'از وسط یک مقوای مربعی به ضلع ۶ سانتی‌متر، یک مربع کوچک به ضلع ۲ سانتی‌متر بریده‌ایم. مساحت مقوای باقی‌مانده چند سانتی‌متر مربع است؟',
     options: ['۲۸ سانتی‌متر مربع', '۳۰ سانتی‌متر مربع', '۳۲ سانتی‌متر مربع', '۳۴ سانتی‌متر مربع'],
     correctAnswerIndex: 2,
     explanation: 'مساحت مربع بزرگ = ۶ × ۶ = ۳۶. مساحت مربع بریده شده = ۲ × ۲ = ۴. مساحت باقیمانده: ۳۶ - ۴ = ۳۲ سانتی‌متر مربع.',
     hint: 'مساحت مربع کوچک را از مساحت مربع بزرگ کم کن.'
+  },
+  {
+    id: 'pa_e6',
+    chapterId: 'perimeter_area',
+    subTopic: 'geometry_angles_symmetry',
+    difficulty: 'easy',
+    question: 'کدام شکل هندسی فقط از یک طرف نقطه پایان دارد و از طرف دیگر بدون پایان ادامه پیدا می‌کند؟',
+    options: ['پاره‌خط', 'نیم‌خط', 'خط راست', 'زاویه راست'],
+    correctAnswerIndex: 1,
+    explanation: 'نیم‌خط از یک نقطه شروع می‌شود و فقط از یک طرف ادامه دارد (مثل نور چراغ‌قوه).',
+    hint: 'پاره‌خط دو سر بسته دارد، خط راست از دو طرف باز است و نیم‌خط فقط از یک طرف ادامه دارد.'
+  },
+  {
+    id: 'pa_m6',
+    chapterId: 'perimeter_area',
+    subTopic: 'geometry_angles_symmetry',
+    difficulty: 'medium',
+    question: 'گوشه‌های یک دفتر مستطیلی یا یک کتاب درسی، نشان‌دهنده کدام نوع زاویه است؟',
+    options: ['زاویه تند', 'زاویه باز', 'زاویه راست', 'خط تقارن'],
+    correctAnswerIndex: 2,
+    explanation: 'گوشه‌های مستطیل و مربع دقیقاً مانند گوشه گونیا هستند و «زاویه راست» نام دارند.',
+    hint: 'گوشه دفتر را با گوشه بزرگ گونیا مقایسه کن؛ دقیقاً روی هم می‌افتند!'
+  },
+  {
+    id: 'pa_m7',
+    chapterId: 'perimeter_area',
+    subTopic: 'geometry_angles_symmetry',
+    difficulty: 'medium',
+    question: 'کدام شکل هندسی دقیقاً ۲ خط تقارن (یکی افقی و یکی عمودی) دارد؟',
+    options: ['مثلث معمولی', 'مستطیل', 'ذوزنقه معمولی', 'متوازی‌الاضلاع'],
+    correctAnswerIndex: 1,
+    explanation: 'اگر مستطیل را از وسط به صورت افقی یا عمودی تا کنیم، دو نیمه آن دقیقاً روی هم می‌افتند. پس ۲ خط تقارن دارد.',
+    hint: 'شکلی را تصور کن که اگر از بالا به پایین یا از چپ به راست تا شود، کاملاً روی خودش بیفتد.'
+  },
+  {
+    id: 'pa_h6',
+    chapterId: 'perimeter_area',
+    subTopic: 'measurement_units',
+    difficulty: 'hard',
+    question: 'سارا ۲ کیلوگرم سیب و ۵۰۰ گرم هلو خرید. وزن کل میوه‌هایی که خریده چند گرم است؟',
+    options: ['۷۰۰ گرم', '۱٬۵۰۰ گرم', '۲٬۵۰۰ گرم', '۳٬۰۰۰ گرم'],
+    correctAnswerIndex: 2,
+    explanation: 'هر کیلوگرم برابر ۱٬۰۰۰ گرم است. پس ۲ کیلوگرم سیب می‌شود ۲٬۰۰۰ گرم. مجموع وزن: ۲٬۰۰۰ + ۵۰۰ = ۲٬۵۰۰ گرم.',
+    hint: 'اول ۲ کیلوگرم را به گرم تبدیل کن (۲٬۰۰۰ گرم)، بعد با ۵۰۰ گرم جمع بزن.'
   }
 ];
